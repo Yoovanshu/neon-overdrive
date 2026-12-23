@@ -128,7 +128,7 @@ class TouchControls {
       const up = () => b.classList.remove('on');
       b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
     };
-    chip('menu', 'MENU', 'PAUSE', () => this.g.toggleControls());
+    chip('menu', 'MENU', 'PAUSE', () => this.g.toggleControls()); root.appendChild(this.btns.menu);   // its own corner, easy to find
     chip('map', 'MAP', 'GPS', () => this.g.toggleMap());
     chip('track', 'JOBS', 'STORY', () => this.tap('Tab'));
     chip('radio', 'RADIO', 'CAR', () => this.tap('KeyR'));

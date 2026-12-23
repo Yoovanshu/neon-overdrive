@@ -491,6 +491,9 @@ body.touch-on.tc-pedals.tc-portrait #st-obj { bottom: calc(var(--sb) + 156px * v
   body.touch-on #hud-bottom-left { width: 19vw; }
   .tc-util, .tc-weapons { left: 52%; }
 }
+#tc-menu { position: absolute; left: calc(var(--sl) + 8px); top: calc(env(safe-area-inset-top, 0px) + 6px); width: 92px; height: 44px; pointer-events: auto; border: 2px solid #00f0ff; border-radius: 10px; background: rgba(4, 20, 32, .88); }
+#tc-menu b { font-size: 16px; }
+body.touch-on #hud-top-left { margin-top: 46px; }
 </style>
 </head>
 <body>
@@ -2836,7 +2839,7 @@ class TouchControls {
       const up = () => b.classList.remove('on');
       b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
     };
-    chip('menu', 'MENU', 'PAUSE', () => this.g.toggleControls());
+    chip('menu', 'MENU', 'PAUSE', () => this.g.toggleControls()); root.appendChild(this.btns.menu);   // its own corner, easy to find
     chip('map', 'MAP', 'GPS', () => this.g.toggleMap());
     chip('track', 'JOBS', 'STORY', () => this.tap('Tab'));
     chip('radio', 'RADIO', 'CAR', () => this.tap('KeyR'));
