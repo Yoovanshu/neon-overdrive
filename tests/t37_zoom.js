@@ -1,0 +1,55 @@
+// camera third axis: Z / X keys, trackpad pinch (Chrome and Safari), touch pinch, look still works, remembered
+const { chromium } = require('playwright'); const URL = require('url').pathToFileURL(require('path').join(__dirname, '..', 'index.html')).href;
+let pass = 0, fail = 0; const ok = (n, c, x) => { c ? pass++ : fail++; console.log((c ? '  PASS ' : '  FAIL ') + n + (x !== undefined ? ' ' + JSON.stringify(x) : '')); };
+(async () => {
+  const b = await chromium.launch(); const errs = [];
+  const open = async (opts) => {
+    const ctx = await b.newContext(opts); const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+    await p.addInitScript(() => { window.requestAnimationFrame = () => 0; });
+    await p.goto(URL); await p.waitForFunction(() => window.GAME, null, { timeout: 90000 });
+    await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForFunction(() => window.GAME, null, { timeout: 90000 });
+    await p.evaluate(() => { const g = GAME; g.renderer.render = () => {}; g.startFromTitle(); window.__sim = (n) => { for (let i = 0; i < n; i++) { g.step(1 / 60); Input.endFrame(); } }; g.player.x = 7000; g.player.y = 7000; __sim(120); });
+    return { ctx, p };
+  };
+  const cam = (p) => p.evaluate(() => ({ zoom: +GAME.cam.zoom.toFixed(2), dist: Math.round(GAME.cam.dist), h: Math.round(GAME.cam.height), yaw: +GAME.cam.yaw.toFixed(2) }));
+  const { ctx, p } = await open({ viewport: { width: 1000, height: 640 } });
+  const a = await cam(p);
+  await p.keyboard.down('KeyZ'); await p.evaluate(() => __sim(40)); await p.keyboard.up('KeyZ'); await p.evaluate(() => __sim(90)); const c1 = await cam(p);
+  ok('holding Z brings the camera closer', c1.zoom < 0.7 && c1.dist < a.dist - 20, { before: a, after: c1 });
+  await p.keyboard.down('KeyX'); await p.evaluate(() => __sim(100)); await p.keyboard.up('KeyX'); await p.evaluate(() => __sim(90)); const c2 = await cam(p);
+  ok('holding X pulls it farther out', c2.zoom > 1.8 && c2.dist > a.dist + 50 && c2.h > a.h, c2);
+  await p.evaluate(() => __sim(30)); ok('it stays where you leave it, and is saved', (await cam(p)).zoom === c2.zoom && await p.evaluate(() => Math.abs(parseFloat(localStorage.getItem('neon_zoom')) - GAME.cam.zoom) < 0.01));
+  for (let i = 0; i < 40; i++) { await p.keyboard.down('KeyX'); await p.evaluate(() => __sim(10)); } await p.keyboard.up('KeyX');
+  ok('zoom is limited', (await cam(p)).zoom === 2.4);
+  const wheel = (dy, ctrl) => p.evaluate(([dy, ctrl]) => { GAME.canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, deltaX: 0, ctrlKey: ctrl, bubbles: true, cancelable: true })); __sim(1); }, [dy, ctrl]);
+  for (let i = 0; i < 8; i++) await wheel(-8, true);
+  ok('trackpad pinch (Chrome / Firefox) zooms in', (await cam(p)).zoom < 1.4, await cam(p));
+  const g0 = (await cam(p)).zoom;
+  await p.evaluate(() => { const fire = (type, scale) => { const e = new Event(type, { bubbles: true, cancelable: true }); e.scale = scale; window.dispatchEvent(e); }; fire('gesturestart', 1); fire('gesturechange', 0.8); fire('gesturechange', 0.6); __sim(1); fire('gestureend', 0.6); });
+  ok('trackpad pinch (Safari) zooms out', (await cam(p)).zoom > g0 * 1.5 - 0.01, { from: g0, to: (await cam(p)).zoom });
+  const y0 = (await cam(p)).yaw;
+  await p.evaluate(() => { Input.swipeX += 200; __sim(1); __sim(10); });
+  ok('looking left / right still works', Math.abs((await cam(p)).yaw - y0) > 0.3);
+  await p.reload(); await p.waitForFunction(() => window.GAME, null, { timeout: 90000 });
+  ok('zoom level is remembered after a reload', await p.evaluate(() => GAME.cam.zoom > 1.5));
+  await ctx.close();
+
+  const t = await open({ viewport: { width: 1194, height: 834 }, hasTouch: true, isMobile: true });
+  const q = t.p, cdp = await t.ctx.newCDPSession(q), fingers = {};
+  await q.evaluate(() => { GAME.touch.setEnabled(true, true); GAME.lastDraw = 0; GAME.frame(performance.now()); });
+  const send = (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: Object.entries(fingers).map(([id, pt]) => ({ x: pt.x, y: pt.y, id: +id })) });
+  const down = async (id, x, y) => { fingers[id] = { x, y }; await send('touchStart'); }, move = async (id, x, y) => { fingers[id] = { x, y }; await send('touchMove'); };
+  const up = async (id) => { const pt = fingers[id]; delete fingers[id]; await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ x: pt.x, y: pt.y, id: +id }] }); };
+  const free = await q.evaluate(() => ({ a: document.elementFromPoint(640, 300).id, b: document.elementFromPoint(820, 300).id }));
+  ok('test spot is empty screen', free.a === 'tc-look' && free.b === 'tc-look', free);
+  const z0 = (await cam(q)).zoom, w0 = (await cam(q)).yaw;
+  await down(1, 640, 300); await down(2, 820, 300); await move(1, 560, 300); await move(2, 920, 300); await q.evaluate(() => __sim(2));
+  ok('spreading two fingers brings the camera closer', (await cam(q)).zoom < z0 * 0.65, { from: z0, to: (await cam(q)).zoom });
+  ok('pinching does not spin the view', Math.abs((await cam(q)).yaw - w0) < 0.05, { w0, w1: (await cam(q)).yaw });
+  await up(2); await move(1, 700, 300); await q.evaluate(() => __sim(6));
+  ok('with one finger left it looks around again', Math.abs((await cam(q)).yaw - w0) > 0.2);
+  await up(1); await q.evaluate(() => __sim(2));
+  ok('all fingers released', await q.evaluate(() => !Input.rmb && !GAME.touch.lk && !GAME.touch.lk2));
+  ok('no page errors', !errs.length, errs.slice(0, 3));
+  await b.close(); console.log(`RESULT ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
+})();
