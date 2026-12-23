@@ -15,33 +15,70 @@ const QUALITY_LEVELS = [
   { name: 'LOW', maxDpr: 1, scale: 0.8, msaa: 0, refl: false, dist: 1700, shadows: false },
   { name: 'LOW', maxDpr: 1, scale: 0.65, msaa: 0, refl: false, dist: 1500, shadows: false }
 ];
-const QUALITY_MODES = ['auto', 'high', 'medium', 'low'], QUALITY_PRESET = { high: 0, medium: 2, low: 4 };
+// Above the ladder, only ever by choice (AUTO never picks it): the screen's full resolution, true sun
+// shadows and more detail further away
+const ULTRA_QUALITY = { name: 'ULTRA', ultra: true, maxDpr: 3, minDpr: 2, maxPixels: 8e6, scale: 1, msaa: 4, refl: true,
+  dist: 3200, mirrorDist: 2600, fogK: 0.85, lifeFar: 1900, actorDetail: 1.8, shadows: true, sunMap: 3072 };
+// ULTRA stays smooth: if the frame rate drops it gives up resolution a step at a time (never below HIGH's),
+// and if even the last step cannot keep up it hands over to HIGH
+const ULTRA_STEPS = [{}, { res: 0.86 }, { res: 0.74 }, { res: 0.6, msaa: 2, sunMap: 2048 }];
+const QUALITY_MODES = ['auto', 'low', 'medium', 'high', 'ultra'], QUALITY_PRESET = { high: 0, medium: 2, low: 4, ultra: 0 };
 class QualityManager {
   constructor(renderer) {
     this.r = renderer; this.mode = lsGet(QUALITY_KEY); if (QUALITY_MODES.indexOf(this.mode) < 0) this.mode = 'high';   // full quality unless you choose otherwise
     const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
     this.level = this.mode === 'auto' ? (coarse ? 2 : 0) : QUALITY_PRESET[this.mode];
     this.best = 0; this.acc = 0; this.frames = 0; this.good = 0; this.fps = 60; this.showFps = lsGet(FPS_KEY) === '1';
+    this.resetUltra();
     this.apply();
+    // if the graphics card gives up while on ULTRA, don't come back to ULTRA on the next load
+    if (renderer.canvas) renderer.canvas.addEventListener('webglcontextlost', () => { if (this.mode === 'ultra') lsSet(QUALITY_KEY, 'high'); });
   }
-  apply() { this.r.q = Object.assign({}, QUALITY_LEVELS[this.level]); this.r.resize(); }
+  apply() {
+    const ultra = this.mode === 'ultra';
+    this.r.q = ultra ? Object.assign({}, ULTRA_QUALITY, ULTRA_STEPS[this.step]) : Object.assign({}, QUALITY_LEVELS[this.level]);
+    if (ultra && window.matchMedia && matchMedia('(pointer: coarse)').matches) this.r.q.sunMap = Math.min(this.r.q.sunMap, 2048);   // lighter on phones and tablets
+    let ok = true;
+    try { this.r.resize(); ok = !ultra || this.r.buffersOk(); } catch (e) { if (!ultra) throw e; console.warn(e); ok = false; }
+    if (!ok) { this.mode = 'high'; lsSet(QUALITY_KEY, 'high'); this.apply(); if (window.GAME) window.GAME.toast('ULTRA IS TOO MUCH FOR THIS DEVICE — BACK TO HIGH'); }
+  }
   setMode(m) {
     if (QUALITY_MODES.indexOf(m) < 0) return;
-    this.mode = m; lsSet(QUALITY_KEY, m); this.best = 0; this.good = 0;
+    this.mode = m; lsSet(QUALITY_KEY, m); this.best = 0; this.good = 0; this.resetUltra();
     if (m !== 'auto') this.level = QUALITY_PRESET[m];
     this.apply();
   }
   cycle() { this.setMode(QUALITY_MODES[(QUALITY_MODES.indexOf(this.mode) + 1) % QUALITY_MODES.length]); return this.mode; }
   toggleFps() { this.showFps = !this.showFps; lsSet(FPS_KEY, this.showFps ? '1' : '0'); return this.showFps; }
   get label() { return this.mode === 'auto' ? 'AUTO (' + QUALITY_LEVELS[this.level].name + ')' : this.mode.toUpperCase(); }
+  resetUltra() { this.step = 0; this.slow = 0; this.settle = 1; this.retried = false; }
+  tickUltra(T) {
+    if (this.settle > 0) { this.settle--; return; }                   // the first moments after a change always stutter
+    if (this.fps < T * 0.9) {
+      this.good = 0;
+      if (++this.slow < 2) return;                                    // a single bad patch is forgiven
+      this.slow = 0;
+      if (this.step < ULTRA_STEPS.length - 1) { this.step++; this.settle = 1; this.apply(); }
+      else if (this.fps < T * 0.8) {
+        this.mode = 'high'; this.level = 0; this.resetUltra(); this.apply();     // not saved: the next visit tries ULTRA again
+        const g = window.GAME; if (g) { g.toast('ULTRA WAS TOO HEAVY FOR SMOOTH PLAY HERE — SWITCHED TO HIGH'); if (g.syncQuality) g.syncQuality(); }
+      }
+    } else {
+      this.slow = 0;
+      // after half a minute of smooth play, try one step sharper again, once
+      if (this.step > 0 && !this.retried && this.fps > T * 0.97 && ++this.good >= 20) { this.step--; this.retried = true; this.good = 0; this.settle = 1; this.apply(); }
+    }
+  }
   // raw = real frame time; active = playing & visible (menus/title don't count)
   tick(raw, active, target) {
     // only live gameplay counts: paused screens redraw slowly on purpose and must never cost you graphics quality
-    if (!active || !(raw > 0) || raw > 0.5) { this.acc = 0; this.frames = 0; return; }
+    const ultra = this.mode === 'ultra';
+    if (!active || !(raw > 0) || (raw > 0.5 && !ultra)) { this.acc = 0; this.frames = 0; this.slow = 0; return; }
     const T = target || 60;
-    this.acc += raw; this.frames++;
-    if (this.acc < 2.5) return;
+    this.acc += Math.min(raw, 0.5); this.frames++;                    // ULTRA must notice even very slow frames
+    if (this.acc < (ultra ? 1.5 : 2.5)) return;
     this.fps = this.frames / this.acc; this.acc = 0; this.frames = 0;
+    if (ultra) { this.tickUltra(T); return; }
     if (this.mode !== 'auto') return;
     if (this.fps < T * 0.66 && this.level < QUALITY_LEVELS.length - 1) { this.level++; this.best = Math.max(this.best, this.level); this.good = 0; this.apply(); }
     else if (this.fps > T * 0.95 && this.level > this.best) { if (++this.good >= 4) { this.level--; this.good = 0; this.apply(); } }

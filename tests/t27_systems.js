@@ -67,15 +67,23 @@ let pass = 0, fail = 0; const ok = (n, c, x) => { c ? pass++ : fail++; console.l
   ok('second tap wipes and starts fresh', await ev(() => GAME.state === 'playing' && GAME.player.cash === 500 && GAME.missions.done.size === 0 && GAME.shards.count === 0 && GAME.stats.data.distCar === 0 && !GAME.player.owned[2]));
 
   console.log('== graphics quality');
-  const q = await ev(() => { const g = GAME, Q = g.quality, out = {}; const gl = g.renderer.gl; for (const m of ['high', 'medium', 'low']) { Q.setMode(m); g.renderer.render(g); out[m] = { pw: g.renderer.pw, msaa: g.renderer.q.msaa, refl: g.renderer.q.refl, dist: g.renderer.q.dist, err: gl.getError() }; } Q.setMode('auto'); out.saved = localStorage.getItem('neon_quality'); return out; });
+  const q = await ev(() => { const g = GAME, Q = g.quality, out = {}; const gl = g.renderer.gl; for (const m of ['ultra', 'high', 'medium', 'low']) { Q.setMode(m); g.renderer.render(g); out[m] = { pw: g.renderer.pw, msaa: g.renderer.q.msaa, refl: g.renderer.q.refl, dist: g.renderer.q.dist, err: gl.getError() }; } Q.setMode('auto'); out.saved = localStorage.getItem('neon_quality'); return out; });
   ok('HIGH / MEDIUM / LOW change resolution, MSAA, reflections and draw distance', q.high.pw >= q.medium.pw && q.medium.pw > q.low.pw && q.high.msaa === 4 && q.low.msaa === 0 && q.high.refl && !q.low.refl && q.low.dist < q.high.dist, q);
-  ok('no GL errors at any quality', q.high.err === 0 && q.medium.err === 0 && q.low.err === 0);
+  ok('ULTRA is sharper and sees further than HIGH', q.ultra.pw > q.high.pw && q.ultra.dist > q.high.dist, q);
+  ok('no GL errors at any quality', q.ultra.err === 0 && q.high.err === 0 && q.medium.err === 0 && q.low.err === 0);
   const a = await ev(() => { const Q = GAME.quality; Q.setMode('auto'); Q.level = 0; Q.best = 0; Q.apply(); const lv = []; for (let i = 0; i < 4; i++) { for (let k = 0; k < 30; k++) Q.tick(0.1, true); lv.push(Q.level); } const low = Q.level; for (let i = 0; i < 40; i++) for (let k = 0; k < 150; k++) Q.tick(1 / 60, true); return { lv, low, after: Q.level, best: Q.best, label: Q.label }; });
   ok('AUTO steps quality down when the frame rate is low', a.lv[0] === 1 && a.lv[3] === 4, a);
   ok('AUTO never climbs back to a level that was too slow', a.after >= a.best, a);
-  await ev(() => GAME.toggleControls(true));
+  const u = await ev(() => { const Q = GAME.quality, R = GAME.renderer, run = (secs, fps) => { for (let i = 0; i < secs * fps; i++) Q.tick(1 / fps, true, 60); };
+    Q.setMode('ultra'); const full = R.dpr; run(30, 60); const held = Q.step === 0 && Q.mode === 'ultra';
+    run(6, 45); const lower = R.dpr, step = Q.step; run(30, 45); return { full, held, lower, step, end: Q.mode, saved: localStorage.getItem('neon_quality') }; });
+  ok('ULTRA keeps full quality while the frame rate holds', u.held, u);
+  ok('ULTRA lowers its own resolution when frames drop', u.step >= 1 && u.lower < u.full, u);
+  ok('ULTRA hands over to HIGH for this visit if it still cannot keep up', u.end === 'high' && u.saved === 'ultra', u);
+  await ev(() => { GAME.quality.setMode('high'); GAME.toggleControls(true); });
   await p.click('#btn-quality2');
-  ok('pause-menu GRAPHICS button cycles + shows the mode', await ev(() => GAME.quality.mode === 'high' && document.getElementById('btn-quality2').textContent === '[ GRAPHICS: HIGH ]'));
+  ok('pause-menu GRAPHICS button cycles + shows the mode', await ev(() => GAME.quality.mode === 'ultra' && document.getElementById('btn-quality2').textContent === '[ GRAPHICS: ULTRA ]'));
+  await ev(() => GAME.quality.setMode('high'));                        // the software renderer used here is far too slow for ULTRA
   await p.click('#btn-fps2');
   ok('FPS counter toggles', await ev(() => GAME.quality.showFps && !document.getElementById('fps-counter').hidden && localStorage.getItem('neon_fps') === '1'));
   await p.click('#btn-fps2'); await ev(() => { GAME.toggleControls(false); GAME.quality.setMode('auto'); });

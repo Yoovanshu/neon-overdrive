@@ -26,6 +26,19 @@ uniform vec3 uCam; uniform vec3 uAmb; uniform vec3 uAmbG; uniform vec3 uSunDir; 
 uniform float uFogD; uniform float uDay; uniform float uFlash; uniform float uWet; uniform float uReflK; uniform float uBrake; uniform float uHit; uniform float uCloth;
 uniform vec4 uLP[20]; uniform vec3 uLC[20]; uniform int uNL;
 out vec4 oColor;
+#ifdef ULTRA
+precision highp sampler2DShadow;
+uniform sampler2DShadow uSunMap; uniform mat4 uSunVP; uniform vec2 uSunPx; uniform float uSunK;
+// how much of the sun (or moon) reaches this point: 1 = fully lit
+float sunLit(vec3 p){
+  vec3 s=(uSunVP*vec4(p,1.0)).xyz*0.5+0.5;
+  vec2 e=min(s.xy,1.0-s.xy); float edge=clamp(min(e.x,e.y)*14.0,0.0,1.0);
+  if(edge<=0.0||s.z>=1.0) return 1.0;
+  float r=uSunPx.x*0.9, z=s.z-uSunPx.y;      // each sample is itself smoothed by the graphics card
+  float a=texture(uSunMap,vec3(s.xy+vec2(-r,-r),z))+texture(uSunMap,vec3(s.xy+vec2(r,-r),z))+texture(uSunMap,vec3(s.xy+vec2(-r,r),z))+texture(uSunMap,vec3(s.xy+vec2(r,r),z));
+  return mix(1.0,a*0.25,edge);
+}
+#endif
 float h3(vec3 p){ return fract(sin(dot(p,vec3(12.99,78.23,37.72)))*43758.5453); }
 void main(){
   if(uReflK<0.5 && vW.y<0.6) discard;
@@ -46,7 +59,11 @@ void main(){
   else if(m==7){ col=base*(0.35+0.45*(1.0-uDay)+1.5*uBrake); }
   else if(m==10){ col=base*1.25; }
   else{
-    float sun=max((dot(N,uSunDir)+wrap)/(1.0+wrap),0.0);
+    float sunV=1.0;
+#ifdef ULTRA
+    if(uSunK>0.0) sunV=mix(1.0,sunLit(vW+N*0.8),uSunK);
+#endif
+    float sun=max((dot(N,uSunDir)+wrap)/(1.0+wrap),0.0)*sunV;
     vec3 amb=mix(uAmbG,uAmb,0.5+0.5*N.y);
     vec3 diff=amb*1.12+uSunC*sun+vec3(0.055,0.058,0.075)*(1.0-uDay);
     vec3 sp=vec3(0.0);
@@ -56,7 +73,7 @@ void main(){
       diff+=uLC[i]*att*max((dot(N,L)+wrap)/(1.0+wrap),0.0);
       sp+=uLC[i]*att*pow(max(dot(N,normalize(L+V)),0.0),shin);
     }
-    sp+=uSunC*pow(max(dot(N,normalize(uSunDir+V)),0.0),shin);
+    sp+=uSunC*pow(max(dot(N,normalize(uSunDir+V)),0.0),shin)*sunV;
     col=base*diff+sp*spec;
     if(refl>0.0){
       // the surroundings mirrored in paint, glass and chrome: sky above, horizon glow, dark road below
@@ -789,10 +806,11 @@ function vehiclePaint(v) {
   const main = C(PAINTS[hashInt(v.id * 13 + 7) % PAINTS.length]);
   return [main, main[0] + main[1] + main[2] > 1.4 ? black : white];
 }
+const ACTOR_UNIFORMS = ['uVP', 'uB', 'uPal', 'uCam', 'uAmb', 'uAmbG', 'uSunDir', 'uSunC', 'uFogC', 'uZen', 'uFogD', 'uDay', 'uFlash', 'uWet', 'uReflK', 'uBrake', 'uHit', 'uCloth', 'uLP', 'uLC', 'uNL'];
 class Actors {
   constructor(R) {
     const gl = this.gl = R.gl; this.R = R;
-    this.prog = makeProgram(gl, GLSL.actorVS, GLSL.actorFS, ['uVP', 'uB', 'uPal', 'uCam', 'uAmb', 'uAmbG', 'uSunDir', 'uSunC', 'uFogC', 'uZen', 'uFogD', 'uDay', 'uFlash', 'uWet', 'uReflK', 'uBrake', 'uHit', 'uCloth', 'uLP', 'uLC', 'uNL']);
+    this.prog = makeProgram(gl, GLSL.actorVS, GLSL.actorFS, ACTOR_UNIFORMS);
     this.meshes = new Map(); this.list = []; this.pool = []; this.n = 0; this.styles = new WeakMap(); this.seed = 1;
     this.stats = { drawn: 0, tris: 0 };
   }
@@ -843,6 +861,27 @@ class Actors {
     e.wheelStyle = style;
     return e;
   }
+  // the same instances again, depth only, for the sun's shadow map (ULTRA)
+  drawShadow(prog, vp, P) {
+    const gl = this.gl, U = prog.u;
+    if (!this.n) return;
+    gl.useProgram(prog.p); gl.uniformMatrix4fv(U.uVP, false, vp);
+    const one = (mesh) => { gl.bindVertexArray(mesh.vao); gl.drawElements(gl.TRIANGLES, mesh.n, mesh.type, 0); };
+    for (let i = 0; i < this.n; i++) {
+      const e = this.pool[i], bb = e.bb;
+      if (!boxInFrustum(P, bb[0], bb[1], bb[2], bb[3], bb[4], bb[5])) continue;
+      gl.uniform4fv(U.uB, e.bones); one(e.meshFor(true));
+      if (e.extra) one(e.extra(true));
+      if (e.wheels && e.wheels.length) {
+        const wm = this.mesh('w' + e.wheelStyle + 'L', () => buildWheel(true, e.wheelStyle)), B = this.wb || (this.wb = new Float32Array(12));
+        for (const t of e.wheels) {
+          B[0] = t[0]; B[1] = t[1]; B[2] = t[2]; B[3] = t[9]; B[4] = t[3]; B[5] = t[4]; B[6] = t[5]; B[7] = t[10]; B[8] = t[6]; B[9] = t[7]; B[10] = t[8]; B[11] = t[11];
+          gl.uniform4fv(U.uB, B); one(wm);
+        }
+      }
+    }
+    gl.bindVertexArray(null);
+  }
   // draw everything queued this frame into the current target
   draw(vp, env, reflK) {
     const gl = this.gl, R = this.R, U = this.prog.u, E = env.E;
@@ -850,6 +889,7 @@ class Actors {
     gl.useProgram(this.prog.p);
     gl.uniformMatrix4fv(U.uVP, false, vp); gl.uniform3fv(U.uCam, R.eye);
     gl.uniform3fv(U.uAmb, E.amb); gl.uniform3fv(U.uAmbG, E.ambG); gl.uniform3fv(U.uSunDir, E.sunDir); gl.uniform3fv(U.uSunC, E.lightC);
+    if (R.q.ultra) R.sunUniforms(U, reflK > 0);
     gl.uniform3fv(U.uFogC, env.fogC); gl.uniform3fv(U.uZen, E.zen); gl.uniform1f(U.uFogD, env.fogD); gl.uniform1f(U.uDay, E.day); gl.uniform1f(U.uFlash, env.flash); gl.uniform1f(U.uWet, E.wet); gl.uniform1f(U.uReflK, reflK);
     const P = frustumPlanes(vp, this.fpl || (this.fpl = new Float32Array(24)));
     let drawn = 0, tris = 0;

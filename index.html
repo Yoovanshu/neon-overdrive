@@ -7564,6 +7564,19 @@ uniform vec3 uAmbG; uniform vec3 uSunDir; uniform vec3 uSunC; uniform float uDay
 uniform vec4 uLP[20]; uniform vec3 uLC[20]; uniform int uNL;
 uniform sampler2D uRefl; uniform vec2 uRes; uniform float uReflK; uniform float uRain; uniform float uReflAmt; uniform float uReal;
 out vec4 oColor;
+#ifdef ULTRA
+precision highp sampler2DShadow;
+uniform sampler2DShadow uSunMap; uniform mat4 uSunVP; uniform vec2 uSunPx; uniform float uSunK;
+// how much of the sun (or moon) reaches this point: 1 = fully lit
+float sunLit(vec3 p){
+  vec3 s=(uSunVP*vec4(p,1.0)).xyz*0.5+0.5;
+  vec2 e=min(s.xy,1.0-s.xy); float edge=clamp(min(e.x,e.y)*14.0,0.0,1.0);
+  if(edge<=0.0||s.z>=1.0) return 1.0;
+  float r=uSunPx.x*0.9, z=s.z-uSunPx.y;      // each sample is itself smoothed by the graphics card
+  float a=texture(uSunMap,vec3(s.xy+vec2(-r,-r),z))+texture(uSunMap,vec3(s.xy+vec2(r,-r),z))+texture(uSunMap,vec3(s.xy+vec2(-r,r),z))+texture(uSunMap,vec3(s.xy+vec2(r,r),z));
+  return mix(1.0,a*0.25,edge);
+}
+#endif
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x),f.y); }
 float sdCap(vec2 p, vec2 a, vec2 b, float r){ vec2 pa=p-a, ba=b-a; float h=clamp(dot(pa,ba)/dot(ba,ba),0.0,1.0); return length(pa-ba*h)-r; }
@@ -7643,7 +7656,12 @@ void main(){
       if(dot(vC,vec3(0.3,0.59,0.11))>0.45){ base=vC*0.62; dayOv=vC*vec3(0.86,0.84,0.8); }      // lane paint stays paint
       else{
         float aa=clamp(1.0-fwidth(vW.x)*0.6,0.0,1.0);
-        float grain=(hash(floor(vW.xz*1.6))-0.5)*aa, patchy=vnoise(vW.xz*0.012)-0.5, seam=vnoise(vW.xz*0.07)-0.5;
+#ifdef ULTRA
+        float grain=(vnoise(vW.xz*1.7)-0.5)*1.2*aa;      // smooth grit: at full resolution the square kind shows
+#else
+        float grain=(hash(floor(vW.xz*1.6))-0.5)*aa;
+#endif
+        float patchy=vnoise(vW.xz*0.012)-0.5, seam=vnoise(vW.xz*0.07)-0.5;
         float a=1.0+grain*0.18+patchy*0.2+seam*0.12;
         base=vec3(0.072,0.082,0.112)*a; dayOv=vec3(0.215,0.215,0.225)*a;
       }
@@ -7761,7 +7779,11 @@ void main(){
   }
   vec3 col;
   if(lit){
-    vec3 diff=mix(uAmbG,uAmb,0.5+0.5*N.y)+uSunC*max(dot(N,uSunDir),0.0);
+    float sunV=1.0;
+#ifdef ULTRA
+    if(uSunK>0.0 && dot(N,uSunDir)>0.0) sunV=mix(1.0,sunLit(vW+normalize(vN)*0.8),uSunK);
+#endif
+    vec3 diff=mix(uAmbG,uAmb,0.5+0.5*N.y)+uSunC*max(dot(N,uSunDir),0.0)*sunV;
     vec3 sp=vec3(0.0);
     for(int i=0;i<uNL;i++){
       float r=uLP[i].w; if(r<1.0) continue;
@@ -7770,7 +7792,7 @@ void main(){
       diff+=uLC[i]*att*max(dot(N,L),0.0);
       vec3 H=normalize(L+V); sp+=uLC[i]*att*pow(max(dot(N,H),0.0),shin);
     }
-    sp+=uSunC*pow(max(dot(N,normalize(uSunDir+V)),0.0),shin);
+    sp+=uSunC*pow(max(dot(N,normalize(uSunDir+V)),0.0),shin)*sunV;
     col=base*diff+sp*spec;
     float fr=pow(1.0-max(dot(N,V),0.0),4.0);
     col+=uFogC*2.2*fres*fr;
@@ -7784,6 +7806,9 @@ void main(){
       vec2 rip=vec2(sin(vW.x*0.31+uTime*2.1+vW.z*0.17),cos(vW.z*0.29+uTime*1.8+vW.x*0.13))*(0.0016+0.003*uRain);
       if(m>6.5) rip=N.xz*0.05;
       float rad=(m>6.5?3.0:mix(5.0,1.5,pud));
+#ifdef ULTRA
+      rad*=1.4;                 // same softness on screen as before, from a sharper mirror image
+#endif
       vec2 px=vec2(rad/uRes.x,rad/uRes.y);
       vec3 rc=texture(uRefl,suv+rip).rgb*0.3;
       rc+=texture(uRefl,suv+rip+vec2(px.x,0.0)).rgb*0.14+texture(uRefl,suv+rip-vec2(px.x,0.0)).rgb*0.14;
@@ -7811,8 +7836,8 @@ void main(){ float fd=length(uCam-vW); float f=1.0-exp(-fd*fd*uFogD*uFogD); vec4
   if(uAdd>0.5){ oColor=vec4(c.rgb*c.a*(1.0-f),1.0); } else { c.a*=(1.0-f*0.9); oColor=c; } }`;
 GLSL.ptVS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in float aSize; layout(location=2) in vec4 aCol;
-uniform mat4 uVP; uniform float uPx; out vec4 vCol; out vec3 vW;
-void main(){ vCol=aCol; vW=aPos; gl_Position=uVP*vec4(aPos,1.0); gl_PointSize=clamp(aSize*uPx/max(gl_Position.w,1.0),1.0,150.0); vCol.a*=smoothstep(30.0,140.0,gl_Position.w); }`;
+uniform mat4 uVP; uniform float uPx; uniform float uMaxPt; out vec4 vCol; out vec3 vW;
+void main(){ vCol=aCol; vW=aPos; gl_Position=uVP*vec4(aPos,1.0); gl_PointSize=clamp(aSize*uPx/max(gl_Position.w,1.0),1.0,uMaxPt); vCol.a*=smoothstep(30.0,140.0,gl_Position.w); }`;
 GLSL.ptFS = `#version 300 es
 precision highp float;
 in vec4 vCol; in vec3 vW; uniform vec3 uCam; uniform float uFogD; out vec4 oColor;
@@ -7869,10 +7894,25 @@ void main(){ vec3 c=texture(uTex,vUv).rgb*0.2270270270;
 GLSL.compFS = `#version 300 es
 precision highp float;
 in vec2 vUv; uniform sampler2D uScene; uniform sampler2D uBloom; uniform vec4 uTint; uniform float uTime; uniform float uBloomK; uniform float uDay; uniform float uGamma; out vec4 o;
+#ifdef ULTRA
+uniform vec2 uStep;      // one screen pixel, in texture coordinates
+#endif
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 void main(){
-  vec2 d=vUv-0.5; float ca=0.0035*dot(d,d);
+  vec2 d=vUv-0.5;
+#ifdef ULTRA
+  // contrast-adaptive sharpening instead of the lens fringe: edges get crisper, flat areas are left alone
+  vec3 e=texture(uScene,vUv).rgb;
+  vec3 p0=texture(uScene,vUv-vec2(0.0,uStep.y)).rgb, p1=texture(uScene,vUv-vec2(uStep.x,0.0)).rgb, p2=texture(uScene,vUv+vec2(uStep.x,0.0)).rgb, p3=texture(uScene,vUv+vec2(0.0,uStep.y)).rgb;
+  vec3 mn=min(e,min(min(p0,p1),min(p2,p3))), mx=max(e,max(max(p0,p1),max(p2,p3)));
+  vec3 w=sqrt(clamp(min(mn,1.0-mx)/max(mx,vec3(1e-4)),0.0,1.0))*-0.17;
+  vec3 s=clamp(((p0+p1+p2+p3)*w+e)/(1.0+4.0*w),0.0,1.0);
+  const float GRAIN=0.008;
+#else
+  float ca=0.0035*dot(d,d);
   vec3 s=vec3(texture(uScene,vUv+d*ca*2.0).r,texture(uScene,vUv).g,texture(uScene,vUv-d*ca*2.0).b);
+  const float GRAIN=0.025;
+#endif
   vec3 b=texture(uBloom,vUv).rgb;
   vec3 c=s+b*uBloomK;
   c=c/(1.0+c*0.16); c=pow(c,vec3(uGamma));
@@ -7881,7 +7921,7 @@ void main(){
   c*=mix(vec3(0.97,0.99,1.05),vec3(1.03,1.0,0.95),uDay);
   float v=smoothstep(1.0,0.2,length(d*vec2(1.2,1.0))); c*=mix(mix(0.62,0.8,uDay),1.0,v);
   c=mix(c,uTint.rgb,uTint.a);
-  c+=(hash(vUv*vec2(1920.0,1080.0)+uTime)-0.5)*0.025;
+  c+=(hash(vUv*vec2(1920.0,1080.0)+uTime)-0.5)*GRAIN;
   o=vec4(c,1.0);
 }`;
 
@@ -7919,6 +7959,15 @@ class LightingEngine {
 }
 
 /* ---------------------------- RENDERER ---------------------------- */
+const LIT_UNIFORMS = ['uVP', 'uCam', 'uTime', 'uAmb', 'uWet', 'uFogD', 'uFogC', 'uFlash', 'uLP', 'uLC', 'uRefl', 'uRes', 'uReflK', 'uRain', 'uAmbG', 'uSunDir', 'uSunC', 'uDay', 'uNeonK', 'uWinK', 'uFocus', 'uReflAmt', 'uNL', 'uReal'];
+const COMP_UNIFORMS = ['uScene', 'uBloom', 'uTint', 'uTime', 'uBloomK', 'uDay', 'uGamma'];
+const SUN_UNIFORMS = ['uSunMap', 'uSunVP', 'uSunPx', 'uSunK'];
+const sunShadowK = (E) => clamp((E.shadowK - 0.12) / 0.7, 0, 1);    // how strong true shadows are: none at night or under heavy cloud
+const SUN_HALF = 1150;                                                    // half the width of the area that gets true shadows
+const ultraSrc = (src) => src.replace('#version 300 es\n', '#version 300 es\n#define ULTRA\n');
+const DEPTH_FS = `#version 300 es
+precision mediump float;
+void main(){}`;
 const LC_WARM = [1, 0.8, 0.55], LC_CYAN = [0.15, 0.9, 1], LC_WHITE = [1, 0.97, 0.9], LC_RED = [1, 0.12, 0.2], LC_BLUE = [0.2, 0.4, 1], LC_MAG = [1, 0.1, 0.6], LC_VIO = [0.7, 0.2, 1], LC_GRN = [0.1, 1, 0.55], LC_AMB = [1, 0.7, 0.1], LC_ORG = [1, 0.5, 0.1];
 const COLOR_CACHE = new Map();
 function cachedRgb(h) { let c = COLOR_CACHE.get(h); if (!c) { c = h && h[0] === '#' && h.length === 7 ? hexRgb(h) : [1, 1, 1]; COLOR_CACHE.set(h, c); } return c; }
@@ -7954,18 +8003,18 @@ class Renderer {
     this.fx2 = this.fxCanvas.getContext('2d');
     this.lighting = new LightingEngine();
     const P = (vs, fs, names) => makeProgram(gl, vs, fs, names);
-    this.pLit = P(GLSL.litVS, GLSL.litFS, ['uVP', 'uCam', 'uTime', 'uAmb', 'uWet', 'uFogD', 'uFogC', 'uFlash', 'uLP', 'uLC', 'uRefl', 'uRes', 'uReflK', 'uRain', 'uAmbG', 'uSunDir', 'uSunC', 'uDay', 'uNeonK', 'uWinK', 'uFocus', 'uReflAmt', 'uNL', 'uReal']);
+    this.pLit = P(GLSL.litVS, GLSL.litFS, LIT_UNIFORMS);
     this.pFx = P(GLSL.fxVS, GLSL.fxFS, ['uVP', 'uCam', 'uFogD', 'uAdd']);
-    this.pPt = P(GLSL.ptVS, GLSL.ptFS, ['uVP', 'uPx', 'uCam', 'uFogD']);
+    this.pPt = P(GLSL.ptVS, GLSL.ptFS, ['uVP', 'uPx', 'uCam', 'uFogD', 'uMaxPt']);
     this.pSky = P(GLSL.fsVS, GLSL.skyFS, ['uInvVP', 'uCam', 'uFogC', 'uTime', 'uFlash', 'uRain', 'uZen', 'uSun', 'uDay', 'uTw', 'uReal']);
     this.pBright = P(GLSL.fsVS, GLSL.brightFS, ['uTex', 'uTexel', 'uThr']);
     this.pBlur = P(GLSL.fsVS, GLSL.blurFS, ['uTex', 'uDir']);
-    this.pComp = P(GLSL.fsVS, GLSL.compFS, ['uScene', 'uBloom', 'uTint', 'uTime', 'uBloomK', 'uDay', 'uGamma']);
+    this.pComp = P(GLSL.fsVS, GLSL.compFS, COMP_UNIFORMS);
     this.emptyVao = gl.createVertexArray();
     this.actors = new Actors(this);
     // static world
     this.city = new CityMesh(window.__WORLD);
-    this.chunkGL = this.city.chunks.map((m, k) => { const g = this.makeStatic(m); g.k = k; m.f = null; return g; }); this.lifeGL = new Map();
+    this.chunkGL = this.city.chunks.map((m, k) => { const g = this.makeStatic(m); g.k = k; m.f = null; return g; }); this.lifeGL = new Map(); this.lifeVer = 0;
     // dynamic buffers
     this.dyn = new MeshBuf(LIT, 60000); this.dynGL = this.makeDyn('lit');
     this.fxA = new MeshBuf(FXS, 20000); this.fxAGL = this.makeDyn('fx');
@@ -7994,6 +8043,7 @@ class Renderer {
     };
     if (p.mesh === 'static') put(this.chunkGL[p.k], p.range, false);
     else for (const far of [0, 1]) { const m = this.lifeGL.get(p.k * 2 + far); if (m && m.ranges) put(m, m.ranges.get(p), far); }
+    if (this.sun) this.sun.key = '';                 // its shadow goes too
   }
 
   makeStatic(m) {
@@ -8039,8 +8089,14 @@ class Renderer {
   }
   resize() {
     const gl = this.gl;
-    this.dpr = Math.min(window.devicePixelRatio || 1, this.q.maxDpr) * this.q.scale;
     this.W = Math.max(2, window.innerWidth); this.H = Math.max(2, window.innerHeight);
+    const screenDpr = window.devicePixelRatio || 1;
+    this.dpr = Math.min(screenDpr, this.q.maxDpr) * this.q.scale;
+    if (this.q.ultra) {                  // the screen's own pixels, and twice as many as needed on ordinary screens
+      const full = Math.min(Math.max(Math.min(screenDpr, this.q.maxDpr), this.q.minDpr), Math.sqrt(this.q.maxPixels / (this.W * this.H)));
+      this.dpr = Math.max(Math.min(screenDpr, 1.5), full * (this.q.res || 1));      // never below what HIGH draws
+    }
+    this.useVariant();
     this.pw = Math.floor(this.W * this.dpr); this.ph = Math.floor(this.H * this.dpr);
     this.canvas.width = this.pw; this.canvas.height = this.ph;
     this.fxCanvas.width = this.pw; this.fxCanvas.height = this.ph;
@@ -8054,15 +8110,115 @@ class Renderer {
     this.sceneTex = this.mkTex(this.pw, this.ph); this.sceneFbo = this.mkFbo(this.sceneTex);
     // planar reflection target (half resolution)
     if (this.reflFbo) { gl.deleteFramebuffer(this.reflFbo); gl.deleteTexture(this.reflTex); gl.deleteRenderbuffer(this.reflDepth); }
-    this.rw = Math.max(2, this.pw >> 1); this.rh = Math.max(2, this.ph >> 1);
+    this.rw = Math.max(2, Math.floor(this.pw * (this.q.reflScale || 0.5))); this.rh = Math.max(2, Math.floor(this.ph * (this.q.reflScale || 0.5)));
     this.reflTex = this.mkTex(this.rw, this.rh); this.reflFbo = this.mkFbo(this.reflTex);
     this.reflDepth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, this.reflDepth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, this.rw, this.rh);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.reflFbo); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.reflDepth);
     if (!this.dummyTex) { this.dummyTex = this.mkTex(1, 1); }
-    this.bw = Math.max(2, this.pw >> 2); this.bh = Math.max(2, this.ph >> 2);
+    const bs = this.q.ultra ? Math.min(1, 1.5 / this.dpr) : 1;     // keep the glow the same size on screen
+    this.bw = Math.max(2, Math.floor(this.pw * bs) >> 2); this.bh = Math.max(2, Math.floor(this.ph * bs) >> 2);
     this.bloomA = this.mkTex(this.bw, this.bh); this.bloomFboA = this.mkFbo(this.bloomA);
     this.bloomB = this.mkTex(this.bw, this.bh); this.bloomFboB = this.mkFbo(this.bloomB);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  // ULTRA uses its own builds of the city, model and final-image shaders; every other level keeps the standard ones
+  useVariant() {
+    const gl = this.gl, ultra = !!this.q.ultra;
+    this.actors.detail = this.q.actorDetail || 1;
+    if (!this.std) this.std = { lit: this.pLit, comp: this.pComp, actor: this.actors.prog };
+    if (ultra && !this.ultra) {
+      this.ultra = {
+        lit: makeProgram(gl, GLSL.litVS, ultraSrc(GLSL.litFS), LIT_UNIFORMS.concat(SUN_UNIFORMS)),
+        comp: makeProgram(gl, GLSL.fsVS, ultraSrc(GLSL.compFS), COMP_UNIFORMS.concat('uStep')),
+        actor: makeProgram(gl, GLSL.actorVS, ultraSrc(GLSL.actorFS), ACTOR_UNIFORMS.concat(SUN_UNIFORMS)),
+        depthLit: makeProgram(gl, GLSL.litVS, DEPTH_FS, ['uVP']),
+        depthActor: makeProgram(gl, GLSL.actorVS, DEPTH_FS, ['uVP', 'uB'])
+      };
+    }
+    const set = ultra ? this.ultra : this.std;
+    this.pLit = set.lit; this.pComp = set.comp; this.actors.prog = set.actor;
+    // the shadow map only exists while it's in use
+    const want = ultra ? Math.min(this.q.sunMap, gl.getParameter(gl.MAX_TEXTURE_SIZE)) : 0;
+    if (this.sun && this.sun.size !== want) { for (const m of [this.sun.city, this.sun.all]) { gl.deleteFramebuffer(m.fbo); gl.deleteTexture(m.tex); } this.sun = null; }
+    if (want && !this.sun) {
+      // two maps: the city's shadows, redrawn only now and then, and a copy with today's people and vehicles added
+      const make = () => {
+        const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, want, want);
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+        const fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        return { tex, fbo };
+      };
+      this.sun = { city: make(), all: make(), size: want, vp: null, key: '', ver: -1, at: 0, planes: new Float32Array(24) };
+      gl.activeTexture(gl.TEXTURE0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+  }
+
+  // false if the graphics card could not provide the buffers (too little memory)
+  buffersOk() {
+    const gl = this.gl;
+    const ok = [this.msFbo, this.sun && this.sun.city.fbo, this.sun && this.sun.all.fbo].every((f) => { if (!f) return true; gl.bindFramebuffer(gl.FRAMEBUFFER, f); return gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return ok && gl.getError() !== gl.OUT_OF_MEMORY;
+  }
+
+  // Shadows as seen from the sun. The city barely changes, so its shadows are kept and redrawn only when the
+  // window over the ground moves on, the sun has crept or new street furniture appears; only the people and
+  // vehicles are drawn every frame.
+  sunPass(env) {
+    const gl = this.gl, S = this.sun, sd = env.E.sunDir;
+    this.sunK = 0.92 * sunShadowK(env.E);
+    if (this.sunK < 0.03) {          // the moon's shadows only darkened the night, so there are none
+      this.sunK = 0; S.key = ''; S.dir = null; S.vp = S.vp || new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, S.all.tex); gl.activeTexture(gl.TEXTURE0);
+      return;
+    }
+    const hold = (v) => Math.round(v * 250) / 250;                                   // the sun moves in small steps
+    let dx = hold(sd[0]), dy = hold(sd[1]), dz = hold(sd[2]); const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
+    const D = S.dir;          // keep the direction already drawn for a little while, unless the sun has jumped
+    if (D && this.frame - S.at < 30 && Math.abs(dx - D[0]) + Math.abs(dy - D[1]) + Math.abs(dz - D[2]) < 0.05) { dx = D[0]; dy = D[1]; dz = D[2]; }
+    const cx = env.fx0 + env.cyw * 500, cz = env.fz0 + env.syw * 500;                // a little ahead of the camera
+    let rx = -dy, ry = dx; const rl = Math.hypot(rx, ry) || 1; rx /= rl; ry /= rl;  // (0,0,1) x sun
+    const ux = -dz * ry, uy = dz * rx, uz = dx * ry - dy * rx;                      // sun x right
+    const t = 2 * SUN_HALF / S.size, G = t * Math.round(256 / t);                   // whole texels, so edges never crawl
+    const a = cx * rx, b = cx * ux + cz * uz, ia = Math.round(a / G), ib = Math.round(b / G), ic = Math.round((cx * dx + cz * dz) / 800);
+    const key = ia + ',' + ib + ',' + ic + ',' + dx + ',' + dy + ',' + dz;
+    const redraw = key !== S.key || (this.lifeVer !== S.ver && this.frame - S.at >= 12) || this.frame - S.at >= 90;
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.clearDepth(1);
+    gl.viewport(0, 0, S.size, S.size); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
+    if (redraw) {
+      S.key = key; S.dir = [dx, dy, dz]; S.ver = this.lifeVer; S.at = this.frame;
+      const da = ia * G - a, db = ib * G - b, c = [cx + rx * da + ux * db, ry * da + uy * db, cz + uz * db];
+      const view = M4.lookAt(c[0] + dx * 2000, c[1] + dy * 2000, c[2] + dz * 2000, c[0], c[1], c[2], 0, 0, 1);
+      const proj = new Float32Array(16); proj[0] = proj[5] = 1 / SUN_HALF; proj[10] = -2 / 3999; proj[14] = -4001 / 3999; proj[15] = 1;
+      S.vp = M4.mul(proj, view);
+      frustumPlanes(S.vp, S.planes);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, S.city.fbo); gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(this.ultra.depthLit.p); gl.uniformMatrix4fv(this.ultra.depthLit.u.uVP, false, S.vp);
+      const P = S.planes;
+      for (let k = 0; k < this.chunkGL.length; k++) {
+        const ch = this.chunkGL[k], bb = ch.bb; if (!ch.n || !bb || !boxInFrustum(P, bb[0], bb[1], bb[2], bb[3], bb[4], bb[5])) continue;
+        gl.bindVertexArray(ch.vao); gl.drawArrays(gl.TRIANGLES, 0, ch.n);
+        const m = this.lifeGL.get(ch.k * 2) || this.lifeGL.get(ch.k * 2 + 1);        // trees, lamp posts, street furniture
+        if (m && m.n) { m.used = this.frame; gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); }
+      }
+    }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, S.city.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, S.all.fbo);
+    gl.blitFramebuffer(0, 0, S.size, S.size, 0, 0, S.size, S.size, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, S.all.fbo);
+    gl.useProgram(this.ultra.depthLit.p); gl.uniformMatrix4fv(this.ultra.depthLit.u.uVP, false, S.vp);
+    this.drawRaw(this.dyn, this.dynGL, gl.TRIANGLES);
+    this.actors.drawShadow(this.ultra.depthActor, S.vp, S.planes);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, S.all.tex); gl.activeTexture(gl.TEXTURE0);
+  }
+  // tell a program that is in use where the shadows are
+  sunUniforms(U, on) {
+    const gl = this.gl;
+    gl.uniform1i(U.uSunMap, 3); gl.uniformMatrix4fv(U.uSunVP, false, this.sun.vp); gl.uniform2f(U.uSunPx, 1 / this.sun.size, 0.00012); gl.uniform1f(U.uSunK, on ? this.sunK : 0);
   }
 
   paintSkid(x0, z0, x1, z1) {
@@ -8209,9 +8365,10 @@ class Renderer {
       // blob shadow
       if (v.airTimer > 0 || !dead || true) {
         const sh = 1 - Math.min(0.6, lift / 140);
-        const sox = -E.sun[0] * 9 * E.shadowK, soz = -E.sun[2] * 9 * E.shadowK;   // shadow slides away from the sun
-        fxGroundRect(A, v.x + sox, v.y + soz, cy0 + 0.5, L + 5, Wd + 5, v.angle, [0, 0, 0.02, 0.28 * sh * (1 - 0.25 * E.day)]);
-        fxGroundRect(A, v.x + sox * 0.5, v.y + soz * 0.5, cy0 + 0.55, L + 1, Wd + 1, v.angle, [0, 0, 0.02, 0.38 * sh]);
+        const sk = this.q.ultra ? 0 : E.shadowK, soft = this.q.ultra ? 1 - 0.45 * sunShadowK(E) : 1;   // ULTRA casts true shadows: keep only the contact patch
+        const sox = -E.sun[0] * 9 * sk, soz = -E.sun[2] * 9 * sk;   // shadow slides away from the sun
+        fxGroundRect(A, v.x + sox, v.y + soz, cy0 + 0.5, L + 5, Wd + 5, v.angle, [0, 0, 0.02, 0.28 * sh * soft * (1 - 0.25 * E.day)]);
+        fxGroundRect(A, v.x + sox * 0.5, v.y + soz * 0.5, cy0 + 0.55, L + 1, Wd + 1, v.angle, [0, 0, 0.02, 0.38 * sh * soft]);
       }
       if (dead) continue;
       // neon underglow pool (the NEON NIGHTS look; your own garage kit works in both)
@@ -8230,7 +8387,7 @@ class Renderer {
       if (v.disabled > 0 || v.tiresPopped > 0) { if (Math.random() < 0.3) this.addPt(PB, v.x + (Math.random() - 0.5) * 30, 12, v.y + (Math.random() - 0.5) * 18, 24, [0.7, 0.3, 1], 0.9); }
     }
     // ----- sun shadows: each nearby building casts the convex hull of its footprint swept along the shadow direction
-    if (E.shadowK > 0.02 && this.q.shadows) {
+    if (E.shadowK > 0.02 && this.q.shadows && !this.q.ultra) {
       const hx = -E.sun[0], hz = -E.sun[2], hl = Math.hypot(hx, hz) || 1, cot = hl / Math.max(0.22, E.sun[1]), dx = hx / hl, dz = hz / hl;
       const col = [0.015, 0.025, 0.07, 0.4 * E.shadowK], sy = 2.75;
       for (const b of world.spatial.queryRect(fx - 1300, fz - 1300, 2600, 2600)) {
@@ -8443,11 +8600,12 @@ class Renderer {
     this.dyn.clear(); this.fxA.clear(); this.fxB.clear(); this.ptA.clear(); this.ptB.clear(); this.actors.begin();
     this.buildDynamic(g);
 
-    const fogC = E.fogC, fogD = E.fogD * Math.pow(Math.max(1, 2600 / this.q.dist), 0.85);   // shorter draw distance -> thicker fog hides the edge
+    const fogC = E.fogC, fogD = E.fogD * Math.pow(Math.max(1, 2600 / this.q.dist), 0.85) * (this.q.fogK || 1);   // shorter draw distance -> thicker fog hides the edge
     const env = { fogC, fogD, rain, flash, tm, cyw, syw, fov: cam.fov, fx0: cam.x, fz0: cam.y, E };
     // upload this frame's dynamic geometry once; both passes reuse it
     this.uploadDyn(this.dyn, this.dynGL); this.uploadDyn(this.fxA, this.fxAGL); this.uploadDyn(this.fxB, this.fxBGL); this.uploadDyn(this.ptA, this.ptAGL); this.uploadDyn(this.ptB, this.ptBGL);
     gl.disable(gl.CULL_FACE);
+    if (this.q.ultra) this.sunPass(env);
     // ---- pass 1: mirrored scene for wet-road / canal reflections ----
     const MIR = new Float32Array([1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
     const vpR = M4.mul(this.vp, MIR), invR = M4.invert(vpR);
@@ -8476,7 +8634,7 @@ class Renderer {
     gl.useProgram(this.pFx.p); gl.uniformMatrix4fv(this.pFx.u.uVP, false, this.vp); gl.uniform3fv(this.pFx.u.uCam, this.eye); gl.uniform1f(this.pFx.u.uFogD, fogD); gl.uniform1f(this.pFx.u.uAdd, 0);
     this.drawRaw(this.fxA, this.fxAGL, gl.TRIANGLES);
     gl.useProgram(this.pPt.p); gl.uniformMatrix4fv(this.pPt.u.uVP, false, this.vp); gl.uniform3fv(this.pPt.u.uCam, this.eye); gl.uniform1f(this.pPt.u.uFogD, fogD);
-    gl.uniform1f(this.pPt.u.uPx, this.ph / (2 * Math.tan(cam.fov * Math.PI / 360)));
+    gl.uniform1f(this.pPt.u.uPx, this.ph / (2 * Math.tan(cam.fov * Math.PI / 360))); gl.uniform1f(this.pPt.u.uMaxPt, this.maxPt());
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.drawRaw(this.ptA, this.ptAGL, gl.POINTS);
     gl.blendFunc(gl.ONE, gl.ONE);
@@ -8492,7 +8650,7 @@ class Renderer {
     gl.bindVertexArray(this.emptyVao);
     gl.viewport(0, 0, this.bw, this.bh);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.bloomFboA); gl.useProgram(this.pBright.p);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.sceneTex); gl.uniform1i(this.pBright.u.uTex, 0); gl.uniform2f(this.pBright.u.uTexel, 1 / this.pw, 1 / this.ph); gl.uniform1f(this.pBright.u.uThr, E.bloomThr);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.sceneTex); gl.uniform1i(this.pBright.u.uTex, 0); const bk = this.q.ultra ? Math.max(1, this.pw / (4 * this.bw)) : 1; gl.uniform2f(this.pBright.u.uTexel, bk / this.pw, bk / this.ph); gl.uniform1f(this.pBright.u.uThr, E.bloomThr);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.useProgram(this.pBlur.p); gl.uniform1i(this.pBlur.u.uTex, 0);
     for (let it = 0; it < 2; it++) {
@@ -8502,6 +8660,7 @@ class Renderer {
     // composite
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.pw, this.ph);
     gl.useProgram(this.pComp.p);
+    if (this.q.ultra) { const k = Math.max(1, this.dpr / (window.devicePixelRatio || 1)); gl.uniform2f(this.pComp.u.uStep, k / this.pw, k / this.ph); }
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.sceneTex); gl.uniform1i(this.pComp.u.uScene, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.bloomA); gl.uniform1i(this.pComp.u.uBloom, 1);
     const pl = g.player; let tint = [0, 0, 0, 0];
@@ -8525,6 +8684,7 @@ class Renderer {
     const gl = this.gl;
     gl.bindVertexArray(gb.vao); gl.drawArrays(mode, 0, buf.n);
   }
+  maxPt() { return this.q.ultra ? 150 * Math.max(1, this.dpr / 1.5) : 150; }     // biggest glow sprite, in pixels
   drawSky(invVP, camPos, env) {
     const gl = this.gl, P = this.pSky;
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.useProgram(P.p);   // drawn at the far plane, behind everything
@@ -8542,33 +8702,34 @@ class Renderer {
     gl.uniform1f(U.uDay, E.day); gl.uniform1f(U.uNeonK, E.neonK); gl.uniform1f(U.uWinK, E.winK); gl.uniform3f(U.uFocus, env.fx0, 14, env.fz0);
     gl.uniform1f(U.uWet, E.wet); gl.uniform1f(U.uFogD, env.fogD); gl.uniform3fv(U.uFogC, env.fogC); gl.uniform1f(U.uFlash, env.flash);
     gl.uniform1f(U.uReal, Settings.look === 'real' ? 1 : 0);
+    if (this.q.ultra) this.sunUniforms(U, reflK > 0);
     gl.uniform1i(U.uRefl, 2); gl.uniform2f(U.uRes, this.pw, this.ph); gl.uniform1f(U.uReflK, reflK); gl.uniform1f(U.uRain, env.rain); gl.uniform1f(U.uReflAmt, this.q.refl ? 1 : 0);
     const P = frustumPlanes(vp, this.fpl || (this.fpl = new Float32Array(24))), vis = this.visList || (this.visList = []);
     vis.length = 0;
     for (let j = 0; j < NCH; j++) for (let i = 0; i < NCH; i++) {
       const ch = this.chunkGL[j * NCH + i]; if (!ch.n) continue;
       const cx = i * CHUNK + CHUNK / 2, cz = j * CHUNK + CHUNK / 2, dx = cx - env.fx0, dz = cz - env.fz0, d = Math.hypot(dx, dz);
-      if (d > (reflK ? this.q.dist + 700 : this.q.dist)) continue;
+      if (d > (reflK ? this.q.dist + 700 : (this.q.mirrorDist || this.q.dist))) continue;
       if (d > 1200 && (dx * env.cyw + dz * env.syw) < -900) continue;
       const bb = ch.bb; if (!this.noCull && bb && !boxInFrustum(P, bb[0], bb[1], bb[2], bb[3], bb[4], bb[5])) continue;   // entirely off-screen: skip
       ch.d = bb ? Math.hypot(Math.max(bb[0] - this.eye[0], 0, this.eye[0] - bb[3]), Math.max(bb[2] - this.eye[2], 0, this.eye[2] - bb[5])) : d;
       vis.push(ch);
     }
     vis.sort((a, b) => a.d - b.d);   // front to back: hidden pixels are rejected before their lighting is computed
-    let budget = 2;   // street-life chunks made per frame, apart from the ones right beside you
+    let budget = this.q.ultra ? 3 : 2;   // street-life chunks made per frame, apart from the ones right beside you
     for (const ch of vis) {
       this.useLights(U, ch.bb); gl.bindVertexArray(ch.vao); gl.drawArrays(gl.TRIANGLES, 0, ch.n);
       if (!reflK && ch.d > 500) continue;                               // the wet-road mirror only needs what's close
-      const far = ch.d > 1300 ? 1 : 0, key = ch.k * 2 + far;           // simpler shapes in the distance
+      const far = ch.d > (this.q.lifeFar || 1300) ? 1 : 0, key = ch.k * 2 + far;           // simpler shapes in the distance
       let m = this.lifeGL.get(key);
       if (m === undefined) {
-        if (ch.d <= 450 || budget > 0) { budget--; const buf = this.city.chunkLife(ch.k, far); m = buf.n ? this.makeStatic(buf) : { n: 0 }; m.ranges = buf.ranges; this.lifeGL.set(key, m); }
+        if (ch.d <= 450 || budget > 0) { budget--; const buf = this.city.chunkLife(ch.k, far); m = buf.n ? this.makeStatic(buf) : { n: 0 }; m.ranges = buf.ranges; this.lifeGL.set(key, m); this.lifeVer++; }
         else if (!(m = this.lifeGL.get(key ^ 1))) continue;             // show the other version until this one is made
       }
       m.used = this.frame;
       if (m.n) { gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); }
     }
-    if (this.lifeGL.size > 72) for (const [k, m] of this.lifeGL) if (m.used < this.frame - 90) { if (m.n) { gl.deleteBuffer(m.buf); gl.deleteVertexArray(m.vao); } this.lifeGL.delete(k); }
+    if (this.lifeGL.size > (this.q.ultra ? 180 : 72)) for (const [k, m] of this.lifeGL) if (m.used < this.frame - 90) { if (m.n) { gl.deleteBuffer(m.buf); gl.deleteVertexArray(m.vao); } this.lifeGL.delete(k); }
     this.useLights(U, null);
     this.drawRaw(this.dyn, this.dynGL, gl.TRIANGLES);
     this.actors.draw(vp, env, reflK);
@@ -8595,7 +8756,7 @@ class Renderer {
     gl.useProgram(this.pFx.p); gl.uniformMatrix4fv(this.pFx.u.uVP, false, vp); gl.uniform3fv(this.pFx.u.uCam, this.eye); gl.uniform1f(this.pFx.u.uFogD, env.fogD); gl.uniform1f(this.pFx.u.uAdd, 1);
     this.drawRaw(this.fxB, this.fxBGL, gl.TRIANGLES);
     gl.useProgram(this.pPt.p); gl.uniformMatrix4fv(this.pPt.u.uVP, false, vp); gl.uniform3fv(this.pPt.u.uCam, this.eye); gl.uniform1f(this.pPt.u.uFogD, env.fogD);
-    gl.uniform1f(this.pPt.u.uPx, this.ph / (2 * Math.tan(env.fov * Math.PI / 360)));
+    gl.uniform1f(this.pPt.u.uPx, this.ph / (2 * Math.tan(env.fov * Math.PI / 360))); gl.uniform1f(this.pPt.u.uMaxPt, this.maxPt());
     this.drawRaw(this.ptB, this.ptBGL, gl.POINTS);
   }
 
@@ -8705,33 +8866,70 @@ const QUALITY_LEVELS = [
   { name: 'LOW', maxDpr: 1, scale: 0.8, msaa: 0, refl: false, dist: 1700, shadows: false },
   { name: 'LOW', maxDpr: 1, scale: 0.65, msaa: 0, refl: false, dist: 1500, shadows: false }
 ];
-const QUALITY_MODES = ['auto', 'high', 'medium', 'low'], QUALITY_PRESET = { high: 0, medium: 2, low: 4 };
+// Above the ladder, only ever by choice (AUTO never picks it): the screen's full resolution, true sun
+// shadows and more detail further away
+const ULTRA_QUALITY = { name: 'ULTRA', ultra: true, maxDpr: 3, minDpr: 2, maxPixels: 8e6, scale: 1, msaa: 4, refl: true,
+  dist: 3200, mirrorDist: 2600, fogK: 0.85, lifeFar: 1900, actorDetail: 1.8, shadows: true, sunMap: 3072 };
+// ULTRA stays smooth: if the frame rate drops it gives up resolution a step at a time (never below HIGH's),
+// and if even the last step cannot keep up it hands over to HIGH
+const ULTRA_STEPS = [{}, { res: 0.86 }, { res: 0.74 }, { res: 0.6, msaa: 2, sunMap: 2048 }];
+const QUALITY_MODES = ['auto', 'low', 'medium', 'high', 'ultra'], QUALITY_PRESET = { high: 0, medium: 2, low: 4, ultra: 0 };
 class QualityManager {
   constructor(renderer) {
     this.r = renderer; this.mode = lsGet(QUALITY_KEY); if (QUALITY_MODES.indexOf(this.mode) < 0) this.mode = 'high';   // full quality unless you choose otherwise
     const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
     this.level = this.mode === 'auto' ? (coarse ? 2 : 0) : QUALITY_PRESET[this.mode];
     this.best = 0; this.acc = 0; this.frames = 0; this.good = 0; this.fps = 60; this.showFps = lsGet(FPS_KEY) === '1';
+    this.resetUltra();
     this.apply();
+    // if the graphics card gives up while on ULTRA, don't come back to ULTRA on the next load
+    if (renderer.canvas) renderer.canvas.addEventListener('webglcontextlost', () => { if (this.mode === 'ultra') lsSet(QUALITY_KEY, 'high'); });
   }
-  apply() { this.r.q = Object.assign({}, QUALITY_LEVELS[this.level]); this.r.resize(); }
+  apply() {
+    const ultra = this.mode === 'ultra';
+    this.r.q = ultra ? Object.assign({}, ULTRA_QUALITY, ULTRA_STEPS[this.step]) : Object.assign({}, QUALITY_LEVELS[this.level]);
+    if (ultra && window.matchMedia && matchMedia('(pointer: coarse)').matches) this.r.q.sunMap = Math.min(this.r.q.sunMap, 2048);   // lighter on phones and tablets
+    let ok = true;
+    try { this.r.resize(); ok = !ultra || this.r.buffersOk(); } catch (e) { if (!ultra) throw e; console.warn(e); ok = false; }
+    if (!ok) { this.mode = 'high'; lsSet(QUALITY_KEY, 'high'); this.apply(); if (window.GAME) window.GAME.toast('ULTRA IS TOO MUCH FOR THIS DEVICE — BACK TO HIGH'); }
+  }
   setMode(m) {
     if (QUALITY_MODES.indexOf(m) < 0) return;
-    this.mode = m; lsSet(QUALITY_KEY, m); this.best = 0; this.good = 0;
+    this.mode = m; lsSet(QUALITY_KEY, m); this.best = 0; this.good = 0; this.resetUltra();
     if (m !== 'auto') this.level = QUALITY_PRESET[m];
     this.apply();
   }
   cycle() { this.setMode(QUALITY_MODES[(QUALITY_MODES.indexOf(this.mode) + 1) % QUALITY_MODES.length]); return this.mode; }
   toggleFps() { this.showFps = !this.showFps; lsSet(FPS_KEY, this.showFps ? '1' : '0'); return this.showFps; }
   get label() { return this.mode === 'auto' ? 'AUTO (' + QUALITY_LEVELS[this.level].name + ')' : this.mode.toUpperCase(); }
+  resetUltra() { this.step = 0; this.slow = 0; this.settle = 1; this.retried = false; }
+  tickUltra(T) {
+    if (this.settle > 0) { this.settle--; return; }                   // the first moments after a change always stutter
+    if (this.fps < T * 0.9) {
+      this.good = 0;
+      if (++this.slow < 2) return;                                    // a single bad patch is forgiven
+      this.slow = 0;
+      if (this.step < ULTRA_STEPS.length - 1) { this.step++; this.settle = 1; this.apply(); }
+      else if (this.fps < T * 0.8) {
+        this.mode = 'high'; this.level = 0; this.resetUltra(); this.apply();     // not saved: the next visit tries ULTRA again
+        const g = window.GAME; if (g) { g.toast('ULTRA WAS TOO HEAVY FOR SMOOTH PLAY HERE — SWITCHED TO HIGH'); if (g.syncQuality) g.syncQuality(); }
+      }
+    } else {
+      this.slow = 0;
+      // after half a minute of smooth play, try one step sharper again, once
+      if (this.step > 0 && !this.retried && this.fps > T * 0.97 && ++this.good >= 20) { this.step--; this.retried = true; this.good = 0; this.settle = 1; this.apply(); }
+    }
+  }
   // raw = real frame time; active = playing & visible (menus/title don't count)
   tick(raw, active, target) {
     // only live gameplay counts: paused screens redraw slowly on purpose and must never cost you graphics quality
-    if (!active || !(raw > 0) || raw > 0.5) { this.acc = 0; this.frames = 0; return; }
+    const ultra = this.mode === 'ultra';
+    if (!active || !(raw > 0) || (raw > 0.5 && !ultra)) { this.acc = 0; this.frames = 0; this.slow = 0; return; }
     const T = target || 60;
-    this.acc += raw; this.frames++;
-    if (this.acc < 2.5) return;
+    this.acc += Math.min(raw, 0.5); this.frames++;                    // ULTRA must notice even very slow frames
+    if (this.acc < (ultra ? 1.5 : 2.5)) return;
     this.fps = this.frames / this.acc; this.acc = 0; this.frames = 0;
+    if (ultra) { this.tickUltra(T); return; }
     if (this.mode !== 'auto') return;
     if (this.fps < T * 0.66 && this.level < QUALITY_LEVELS.length - 1) { this.level++; this.best = Math.max(this.best, this.level); this.good = 0; this.apply(); }
     else if (this.fps > T * 0.95 && this.level > this.best) { if (++this.good >= 4) { this.level--; this.good = 0; this.apply(); } }
@@ -10163,6 +10361,19 @@ uniform vec3 uCam; uniform vec3 uAmb; uniform vec3 uAmbG; uniform vec3 uSunDir; 
 uniform float uFogD; uniform float uDay; uniform float uFlash; uniform float uWet; uniform float uReflK; uniform float uBrake; uniform float uHit; uniform float uCloth;
 uniform vec4 uLP[20]; uniform vec3 uLC[20]; uniform int uNL;
 out vec4 oColor;
+#ifdef ULTRA
+precision highp sampler2DShadow;
+uniform sampler2DShadow uSunMap; uniform mat4 uSunVP; uniform vec2 uSunPx; uniform float uSunK;
+// how much of the sun (or moon) reaches this point: 1 = fully lit
+float sunLit(vec3 p){
+  vec3 s=(uSunVP*vec4(p,1.0)).xyz*0.5+0.5;
+  vec2 e=min(s.xy,1.0-s.xy); float edge=clamp(min(e.x,e.y)*14.0,0.0,1.0);
+  if(edge<=0.0||s.z>=1.0) return 1.0;
+  float r=uSunPx.x*0.9, z=s.z-uSunPx.y;      // each sample is itself smoothed by the graphics card
+  float a=texture(uSunMap,vec3(s.xy+vec2(-r,-r),z))+texture(uSunMap,vec3(s.xy+vec2(r,-r),z))+texture(uSunMap,vec3(s.xy+vec2(-r,r),z))+texture(uSunMap,vec3(s.xy+vec2(r,r),z));
+  return mix(1.0,a*0.25,edge);
+}
+#endif
 float h3(vec3 p){ return fract(sin(dot(p,vec3(12.99,78.23,37.72)))*43758.5453); }
 void main(){
   if(uReflK<0.5 && vW.y<0.6) discard;
@@ -10183,7 +10394,11 @@ void main(){
   else if(m==7){ col=base*(0.35+0.45*(1.0-uDay)+1.5*uBrake); }
   else if(m==10){ col=base*1.25; }
   else{
-    float sun=max((dot(N,uSunDir)+wrap)/(1.0+wrap),0.0);
+    float sunV=1.0;
+#ifdef ULTRA
+    if(uSunK>0.0) sunV=mix(1.0,sunLit(vW+N*0.8),uSunK);
+#endif
+    float sun=max((dot(N,uSunDir)+wrap)/(1.0+wrap),0.0)*sunV;
     vec3 amb=mix(uAmbG,uAmb,0.5+0.5*N.y);
     vec3 diff=amb*1.12+uSunC*sun+vec3(0.055,0.058,0.075)*(1.0-uDay);
     vec3 sp=vec3(0.0);
@@ -10193,7 +10408,7 @@ void main(){
       diff+=uLC[i]*att*max((dot(N,L)+wrap)/(1.0+wrap),0.0);
       sp+=uLC[i]*att*pow(max(dot(N,normalize(L+V)),0.0),shin);
     }
-    sp+=uSunC*pow(max(dot(N,normalize(uSunDir+V)),0.0),shin);
+    sp+=uSunC*pow(max(dot(N,normalize(uSunDir+V)),0.0),shin)*sunV;
     col=base*diff+sp*spec;
     if(refl>0.0){
       // the surroundings mirrored in paint, glass and chrome: sky above, horizon glow, dark road below
@@ -10926,10 +11141,11 @@ function vehiclePaint(v) {
   const main = C(PAINTS[hashInt(v.id * 13 + 7) % PAINTS.length]);
   return [main, main[0] + main[1] + main[2] > 1.4 ? black : white];
 }
+const ACTOR_UNIFORMS = ['uVP', 'uB', 'uPal', 'uCam', 'uAmb', 'uAmbG', 'uSunDir', 'uSunC', 'uFogC', 'uZen', 'uFogD', 'uDay', 'uFlash', 'uWet', 'uReflK', 'uBrake', 'uHit', 'uCloth', 'uLP', 'uLC', 'uNL'];
 class Actors {
   constructor(R) {
     const gl = this.gl = R.gl; this.R = R;
-    this.prog = makeProgram(gl, GLSL.actorVS, GLSL.actorFS, ['uVP', 'uB', 'uPal', 'uCam', 'uAmb', 'uAmbG', 'uSunDir', 'uSunC', 'uFogC', 'uZen', 'uFogD', 'uDay', 'uFlash', 'uWet', 'uReflK', 'uBrake', 'uHit', 'uCloth', 'uLP', 'uLC', 'uNL']);
+    this.prog = makeProgram(gl, GLSL.actorVS, GLSL.actorFS, ACTOR_UNIFORMS);
     this.meshes = new Map(); this.list = []; this.pool = []; this.n = 0; this.styles = new WeakMap(); this.seed = 1;
     this.stats = { drawn: 0, tris: 0 };
   }
@@ -10980,6 +11196,27 @@ class Actors {
     e.wheelStyle = style;
     return e;
   }
+  // the same instances again, depth only, for the sun's shadow map (ULTRA)
+  drawShadow(prog, vp, P) {
+    const gl = this.gl, U = prog.u;
+    if (!this.n) return;
+    gl.useProgram(prog.p); gl.uniformMatrix4fv(U.uVP, false, vp);
+    const one = (mesh) => { gl.bindVertexArray(mesh.vao); gl.drawElements(gl.TRIANGLES, mesh.n, mesh.type, 0); };
+    for (let i = 0; i < this.n; i++) {
+      const e = this.pool[i], bb = e.bb;
+      if (!boxInFrustum(P, bb[0], bb[1], bb[2], bb[3], bb[4], bb[5])) continue;
+      gl.uniform4fv(U.uB, e.bones); one(e.meshFor(true));
+      if (e.extra) one(e.extra(true));
+      if (e.wheels && e.wheels.length) {
+        const wm = this.mesh('w' + e.wheelStyle + 'L', () => buildWheel(true, e.wheelStyle)), B = this.wb || (this.wb = new Float32Array(12));
+        for (const t of e.wheels) {
+          B[0] = t[0]; B[1] = t[1]; B[2] = t[2]; B[3] = t[9]; B[4] = t[3]; B[5] = t[4]; B[6] = t[5]; B[7] = t[10]; B[8] = t[6]; B[9] = t[7]; B[10] = t[8]; B[11] = t[11];
+          gl.uniform4fv(U.uB, B); one(wm);
+        }
+      }
+    }
+    gl.bindVertexArray(null);
+  }
   // draw everything queued this frame into the current target
   draw(vp, env, reflK) {
     const gl = this.gl, R = this.R, U = this.prog.u, E = env.E;
@@ -10987,6 +11224,7 @@ class Actors {
     gl.useProgram(this.prog.p);
     gl.uniformMatrix4fv(U.uVP, false, vp); gl.uniform3fv(U.uCam, R.eye);
     gl.uniform3fv(U.uAmb, E.amb); gl.uniform3fv(U.uAmbG, E.ambG); gl.uniform3fv(U.uSunDir, E.sunDir); gl.uniform3fv(U.uSunC, E.lightC);
+    if (R.q.ultra) R.sunUniforms(U, reflK > 0);
     gl.uniform3fv(U.uFogC, env.fogC); gl.uniform3fv(U.uZen, E.zen); gl.uniform1f(U.uFogD, env.fogD); gl.uniform1f(U.uDay, E.day); gl.uniform1f(U.uFlash, env.flash); gl.uniform1f(U.uWet, E.wet); gl.uniform1f(U.uReflK, reflK);
     const P = frustumPlanes(vp, this.fpl || (this.fpl = new Float32Array(24)));
     let drawn = 0, tris = 0;
@@ -11193,6 +11431,9 @@ class HUD {
     };
     this.stars = Array.from(this.el.wanted.querySelectorAll('.star'));
     this.rpmEl = $('hud-rpm'); this.rpmBars = Array.from(this.rpmEl.children);
+    // the radar and map are drawn at the screen's own resolution so they stay sharp
+    const k = this.k2d = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    this.el.mini.width = this.el.mini.height = Math.round(180 * k); this.el.full.width = this.el.full.height = Math.round(680 * k);
     this.mctx = this.el.mini.getContext('2d'); this.fctx = this.el.full.getContext('2d');
     this.last = {}; this.radioT = 0; this.toastT = 0; this.acc = 0; this.lastDrift = { score: 0, t: 0 };
     this.huds = Array.from(document.querySelectorAll('.hud'));
@@ -11288,7 +11529,7 @@ class HUD {
   /* ----- radar ----- */
   drawMinimap(g) {
     const c = this.mctx, R = 90, range = 1100, s = R / range, p = g.player.pos;
-    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.setTransform(this.k2d, 0, 0, this.k2d, 0, 0);
     c.clearRect(0, 0, 180, 180);
     c.save(); c.beginPath(); c.arc(R, R, R - 1, 0, 6.283); c.clip();
     c.fillStyle = '#050c18'; c.fillRect(0, 0, 180, 180);
@@ -11370,7 +11611,7 @@ class HUD {
   }
   drawFullMap(g) {
     const c = this.fctx, S = 680 / WORLD_SIZE, p = g.player.pos;
-    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.setTransform(this.k2d, 0, 0, this.k2d, 0, 0);
     c.fillStyle = '#03060d'; c.fillRect(0, 0, 680, 680);
     c.scale(S, S);
     for (const b of g.world.blocks) { c.fillStyle = DISTRICT_STYLE[b.district].map; c.globalAlpha = 0.55; c.fillRect(b.x, b.y, b.w, b.h); }
@@ -11409,7 +11650,7 @@ class HUD {
     if (g.gps.wp) { c.strokeStyle = '#ffffff'; c.lineWidth = 3 / S; c.beginPath(); c.arc(g.gps.wp.x, g.gps.wp.y, 9 / S, 0, 6.283); c.stroke(); dot(g.gps.wp.x, g.gps.wp.y, '#ffffff', 3); }
     c.save(); c.translate(p.x, p.y); c.rotate(g.player.inVehicle ? g.player.inVehicle.angle : g.player.aim); c.fillStyle = '#00f5ff';
     const q = 10 / S; c.beginPath(); c.moveTo(q, 0); c.lineTo(-q * 0.7, q * 0.7); c.lineTo(-q * 0.3, 0); c.lineTo(-q * 0.7, -q * 0.7); c.closePath(); c.fill(); c.restore();
-    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.setTransform(this.k2d, 0, 0, this.k2d, 0, 0);
     c.strokeStyle = 'rgba(0,245,255,0.2)'; c.lineWidth = 1;
     for (let i = 1; i < 8; i++) { c.beginPath(); c.moveTo(i * 85, 0); c.lineTo(i * 85, 680); c.moveTo(0, i * 85); c.lineTo(680, i * 85); c.stroke(); }
   }
@@ -11492,7 +11733,7 @@ class Game {
     const $ = (id) => document.getElementById(id), q = this.quality;
     const syncQ = () => { for (const id of ['btn-quality', 'btn-quality2']) { const b = $(id); if (b) b.textContent = '[ GRAPHICS: ' + q.label + ' ]'; } for (const id of ['btn-fps', 'btn-fps2']) { const b = $(id); if (b) b.textContent = '[ FPS: ' + (q.showFps ? 'ON' : 'OFF') + ' ]'; } $('fps-counter').hidden = !q.showFps; };
     this.syncQuality = syncQ;
-    for (const id of ['btn-quality', 'btn-quality2']) { const b = $(id); if (b) b.addEventListener('click', () => { q.cycle(); syncQ(); this.toast('GRAPHICS: ' + q.label); }); }
+    for (const id of ['btn-quality', 'btn-quality2']) { const b = $(id); if (b) b.addEventListener('click', () => { q.cycle(); syncQ(); this.toast('GRAPHICS: ' + q.label + (q.mode === 'ultra' ? ' — SHARPER · USES MORE POWER' : '')); }); }
     for (const id of ['btn-fps', 'btn-fps2']) { const b = $(id); if (b) b.addEventListener('click', () => { q.toggleFps(); syncQ(); }); }
     for (const id of ['btn-stats', 'btn-stats2']) { const b = $(id); if (b) b.addEventListener('click', () => this.showStats(true)); }
     $('btn-stats-close').addEventListener('click', () => this.showStats(false));
@@ -11508,7 +11749,7 @@ class Game {
   fpsUI(raw) {
     if (!this.quality.showFps) return;
     this.fpsAcc = (this.fpsAcc || 0) + raw; this.fpsN = (this.fpsN || 0) + 1;
-    if (this.fpsAcc >= 0.5) { const el = document.getElementById('fps-counter'); el.textContent = Math.round(this.fpsN / this.fpsAcc) + ' FPS · ' + QUALITY_LEVELS[this.quality.level].name + ' · ' + this.renderer.pw + '×' + this.renderer.ph; this.fpsAcc = 0; this.fpsN = 0; }
+    if (this.fpsAcc >= 0.5) { const el = document.getElementById('fps-counter'); el.textContent = Math.round(this.fpsN / this.fpsAcc) + ' FPS · ' + this.renderer.q.name + ' · ' + this.renderer.pw + '×' + this.renderer.ph; this.fpsAcc = 0; this.fpsN = 0; }
   }
   showStats(open) {
     const panel = document.getElementById('stats-panel');

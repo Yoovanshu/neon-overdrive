@@ -41,6 +41,9 @@ class HUD {
     };
     this.stars = Array.from(this.el.wanted.querySelectorAll('.star'));
     this.rpmEl = $('hud-rpm'); this.rpmBars = Array.from(this.rpmEl.children);
+    // the radar and map are drawn at the screen's own resolution so they stay sharp
+    const k = this.k2d = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    this.el.mini.width = this.el.mini.height = Math.round(180 * k); this.el.full.width = this.el.full.height = Math.round(680 * k);
     this.mctx = this.el.mini.getContext('2d'); this.fctx = this.el.full.getContext('2d');
     this.last = {}; this.radioT = 0; this.toastT = 0; this.acc = 0; this.lastDrift = { score: 0, t: 0 };
     this.huds = Array.from(document.querySelectorAll('.hud'));
@@ -136,7 +139,7 @@ class HUD {
   /* ----- radar ----- */
   drawMinimap(g) {
     const c = this.mctx, R = 90, range = 1100, s = R / range, p = g.player.pos;
-    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.setTransform(this.k2d, 0, 0, this.k2d, 0, 0);
     c.clearRect(0, 0, 180, 180);
     c.save(); c.beginPath(); c.arc(R, R, R - 1, 0, 6.283); c.clip();
     c.fillStyle = '#050c18'; c.fillRect(0, 0, 180, 180);
@@ -218,7 +221,7 @@ class HUD {
   }
   drawFullMap(g) {
     const c = this.fctx, S = 680 / WORLD_SIZE, p = g.player.pos;
-    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.setTransform(this.k2d, 0, 0, this.k2d, 0, 0);
     c.fillStyle = '#03060d'; c.fillRect(0, 0, 680, 680);
     c.scale(S, S);
     for (const b of g.world.blocks) { c.fillStyle = DISTRICT_STYLE[b.district].map; c.globalAlpha = 0.55; c.fillRect(b.x, b.y, b.w, b.h); }
@@ -257,7 +260,7 @@ class HUD {
     if (g.gps.wp) { c.strokeStyle = '#ffffff'; c.lineWidth = 3 / S; c.beginPath(); c.arc(g.gps.wp.x, g.gps.wp.y, 9 / S, 0, 6.283); c.stroke(); dot(g.gps.wp.x, g.gps.wp.y, '#ffffff', 3); }
     c.save(); c.translate(p.x, p.y); c.rotate(g.player.inVehicle ? g.player.inVehicle.angle : g.player.aim); c.fillStyle = '#00f5ff';
     const q = 10 / S; c.beginPath(); c.moveTo(q, 0); c.lineTo(-q * 0.7, q * 0.7); c.lineTo(-q * 0.3, 0); c.lineTo(-q * 0.7, -q * 0.7); c.closePath(); c.fill(); c.restore();
-    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.setTransform(this.k2d, 0, 0, this.k2d, 0, 0);
     c.strokeStyle = 'rgba(0,245,255,0.2)'; c.lineWidth = 1;
     for (let i = 1; i < 8; i++) { c.beginPath(); c.moveTo(i * 85, 0); c.lineTo(i * 85, 680); c.moveTo(0, i * 85); c.lineTo(680, i * 85); c.stroke(); }
   }
@@ -340,7 +343,7 @@ class Game {
     const $ = (id) => document.getElementById(id), q = this.quality;
     const syncQ = () => { for (const id of ['btn-quality', 'btn-quality2']) { const b = $(id); if (b) b.textContent = '[ GRAPHICS: ' + q.label + ' ]'; } for (const id of ['btn-fps', 'btn-fps2']) { const b = $(id); if (b) b.textContent = '[ FPS: ' + (q.showFps ? 'ON' : 'OFF') + ' ]'; } $('fps-counter').hidden = !q.showFps; };
     this.syncQuality = syncQ;
-    for (const id of ['btn-quality', 'btn-quality2']) { const b = $(id); if (b) b.addEventListener('click', () => { q.cycle(); syncQ(); this.toast('GRAPHICS: ' + q.label); }); }
+    for (const id of ['btn-quality', 'btn-quality2']) { const b = $(id); if (b) b.addEventListener('click', () => { q.cycle(); syncQ(); this.toast('GRAPHICS: ' + q.label + (q.mode === 'ultra' ? ' — SHARPER · USES MORE POWER' : '')); }); }
     for (const id of ['btn-fps', 'btn-fps2']) { const b = $(id); if (b) b.addEventListener('click', () => { q.toggleFps(); syncQ(); }); }
     for (const id of ['btn-stats', 'btn-stats2']) { const b = $(id); if (b) b.addEventListener('click', () => this.showStats(true)); }
     $('btn-stats-close').addEventListener('click', () => this.showStats(false));
@@ -356,7 +359,7 @@ class Game {
   fpsUI(raw) {
     if (!this.quality.showFps) return;
     this.fpsAcc = (this.fpsAcc || 0) + raw; this.fpsN = (this.fpsN || 0) + 1;
-    if (this.fpsAcc >= 0.5) { const el = document.getElementById('fps-counter'); el.textContent = Math.round(this.fpsN / this.fpsAcc) + ' FPS · ' + QUALITY_LEVELS[this.quality.level].name + ' · ' + this.renderer.pw + '×' + this.renderer.ph; this.fpsAcc = 0; this.fpsN = 0; }
+    if (this.fpsAcc >= 0.5) { const el = document.getElementById('fps-counter'); el.textContent = Math.round(this.fpsN / this.fpsAcc) + ' FPS · ' + this.renderer.q.name + ' · ' + this.renderer.pw + '×' + this.renderer.ph; this.fpsAcc = 0; this.fpsN = 0; }
   }
   showStats(open) {
     const panel = document.getElementById('stats-panel');
