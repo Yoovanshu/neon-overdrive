@@ -2,7 +2,7 @@ const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1.5 });
-  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  const p = await ctx.newPage(); await p.addInitScript(() => { try { for (const [k, v] of [['neon_gfx', 'high'], ['neon_portrait_ok', '1']]) if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (e) { /* no storage */ } }); /* keep software-rendered tests light */ const errs = []; p.on('pageerror', e => errs.push(e.message));
   const cdp = await ctx.newCDPSession(p); const F = {};
   const send = (t) => cdp.send('Input.dispatchTouchEvent', { type: t, touchPoints: Object.entries(F).map(([id, q]) => ({ x: q.x, y: q.y, id: +id })) });
   const down = async (id, x, y) => { F[id] = { x, y }; await send('touchStart'); }, move = async (id, x, y) => { F[id] = { x, y }; await send('touchMove'); };

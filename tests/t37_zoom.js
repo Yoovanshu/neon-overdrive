@@ -1,12 +1,13 @@
 // camera third axis: Z / X keys, trackpad pinch (Chrome and Safari), touch pinch, look still works, remembered
 const { chromium } = require('playwright'); const URL = require('url').pathToFileURL(require('path').join(__dirname, '..', 'index.html')).href;
+const served = require('./served');
 let pass = 0, fail = 0; const ok = (n, c, x) => { c ? pass++ : fail++; console.log((c ? '  PASS ' : '  FAIL ') + n + (x !== undefined ? ' ' + JSON.stringify(x) : '')); };
 (async () => {
   const b = await chromium.launch(); const errs = [];
   const open = async (opts) => {
-    const ctx = await b.newContext(opts); const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+    const ctx = await b.newContext(opts); const p = await ctx.newPage(); await p.addInitScript(() => { try { for (const [k, v] of [['neon_gfx', 'high'], ['neon_portrait_ok', '1']]) if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (e) { /* no storage */ } }); /* keep software-rendered tests light */ p.on('pageerror', (e) => errs.push(e.message));
     await p.addInitScript(() => { window.requestAnimationFrame = () => 0; });
-    await p.goto(URL); await p.waitForFunction(() => window.GAME, null, { timeout: 90000 });
+    await p.goto(await served(p, URL)); await p.waitForFunction(() => window.GAME, null, { timeout: 90000 });
     await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForFunction(() => window.GAME, null, { timeout: 90000 });
     await p.evaluate(() => { const g = GAME; g.renderer.render = () => {}; g.startFromTitle(); window.__sim = (n) => { for (let i = 0; i < n; i++) { g.step(1 / 60); Input.endFrame(); } }; g.player.x = 7000; g.player.y = 7000; __sim(120); });
     return { ctx, p };

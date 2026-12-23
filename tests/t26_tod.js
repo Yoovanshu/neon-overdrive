@@ -1,13 +1,14 @@
 // Day / night mode test. node t26_tod.js
 const { chromium } = require('playwright');
+const served = require('./served');
 let pass = 0, fail = 0; const ok = (n, c, x) => { c ? pass++ : fail++; console.log(c ? '  PASS' : '  FAIL', n, x !== undefined ? JSON.stringify(x) : ''); };
 const close = (a, b, e) => Math.abs(a - b) <= (e === undefined ? 1e-6 : e);
 (async () => {
   const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const ctx = await b.newContext({ viewport: { width: 1000, height: 640 } });
-  const p = await ctx.newPage();
+  const p = await ctx.newPage(); await p.addInitScript(() => { try { for (const [k, v] of [['neon_gfx', 'high'], ['neon_portrait_ok', '1']]) if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (e) { /* no storage */ } }); /* keep software-rendered tests light */
   const errs = []; p.on('pageerror', e => errs.push('PAGEERROR ' + e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 200)); });
-  await p.goto(require('url').pathToFileURL(require('path').join(__dirname, '..', 'index.html')).href); await p.waitForFunction(() => window.GAME, null, { timeout: 60000 });
+  await p.goto(await served(p, require('url').pathToFileURL(require('path').join(__dirname, '..', 'index.html')).href)); await p.waitForFunction(() => window.GAME, null, { timeout: 60000 });
   const ev = (f, a) => p.evaluate(f, a);
 
   console.log('== time-of-day maths');
@@ -35,39 +36,53 @@ const close = (a, b, e) => Math.abs(a - b) <= (e === undefined ? 1e-6 : e);
   console.log('== modes, time-lapse, auto cycle, persistence');
   const m = await ev(() => {
     const out = {}; const T = new TimeOfDay(); T.mode = 'night'; T.t = 0; T.tween = false;
-    T.setMode('day', false); let steps = 0; while (T.tween && steps < 2000) { T.update(0.05, false); steps++; } out.toDay = { t: T.t, secs: steps * 0.05, tween: T.tween };
-    T.setMode('night', false); steps = 0; while (T.tween && steps < 2000) { T.update(0.05, false); steps++; } out.toNight = { t: T.t, secs: steps * 0.05 };
-    T.setMode('auto', false); T.t = 8; const t0 = T.t; for (let i = 0; i < 100; i++) T.update(0.1, false); out.auto10s = +(T.t - t0).toFixed(3);
-    const t1 = T.t; for (let i = 0; i < 100; i++) T.update(0.1, true); out.pausedDelta = T.t - t1;
-    T.t = 0; for (let i = 0; i < 6000; i++) T.update(0.1, false); out.fullDay = +T.t.toFixed(2);
-    const cyc = new TimeOfDay(); cyc.mode = 'night'; const seq = []; for (let i = 0; i < 4; i++) seq.push(cyc.cycle()); out.seq = seq;
+    const run = () => { let steps = 0; while (T.tween && steps < 2000) { T.update(0.05, false); steps++; } return steps * 0.05; };
+    T.setMode('day', false); out.toDay = { secs: run(), t: T.t, tween: T.tween };
+    T.setMode('night', false); out.toNight = { secs: run(), t: T.t };
+    // one AUTO loop, stepped every half second from its start
+    T.setMode('auto', false); run(); T.a = 0; T.t = 0; T.compute();
+    const at = {}; let last = T.day, jump = 0;
+    for (let i = 1; i <= 720; i++) { T.update(0.5, false); const s = i * 0.5; jump = Math.max(jump, Math.abs(T.day - last)); last = T.day; if ([60, 119, 150, 181, 240, 299, 330, 359].includes(s)) at[s] = { t: +T.t.toFixed(2), day: +T.day.toFixed(2), clock: T.clock }; }
+    out.at = at; out.jump = +jump.toFixed(3); out.loopEnd = +T.a.toFixed(2);
+    const a = T.a; for (let i = 0; i < 100; i++) T.update(0.1, true); out.pausedDelta = T.a - a;
+    const D = new TimeOfDay(); D.mode = 'day'; D.t = 14.5; D.compute(); D.setMode('auto', false); D.update(0.1, false); out.fromDay = { a: D.a, t: D.t, tween: D.tween };
+    const cyc = new TimeOfDay(); cyc.mode = 'auto'; const seq = []; for (let i = 0; i < 4; i++) seq.push(cyc.cycle()); out.seq = seq;
     return out;
   });
+  const at = m.at;
   ok('night -> day time-lapse reaches the afternoon in ~2 s', close(m.toDay.t, 14.5, 0.01) && m.toDay.secs > 1 && m.toDay.secs < 3.5 && !m.toDay.tween, m.toDay);
   ok('day -> night time-lapse wraps through dusk to midnight', close(m.toNight.t, 0, 0.05) || close(m.toNight.t, 24, 0.05), m.toNight);
-  ok('auto: 10 s of play = 0.4 game hours (24 h / 600 s)', close(m.auto10s, 0.4, 0.01), m.auto10s);
+  ok('auto: two minutes of night first', at[60].t === 0 && at[119].t === 0 && at[119].day === 0, at);
+  ok('auto: then a sunrise for one minute', at[150].t > 4.5 && at[150].t < 8.5 && at[150].day > 0, at[150]);
+  ok('auto: then two minutes of day, lit like the DAY setting', [181, 240, 299].every((s) => close(at[s].t, 14.5, 0.01) && at[s].day === 1), at);
+  ok('auto: then a sunset for one minute, back to night', at[330].t > 15.5 && at[330].t < 19.5 && at[359].day < 0.05, { mid: at[330], end: at[359] });
+  ok('the light never jumps (changes a little at a time)', m.jump > 0 && m.jump < 0.1, m.jump);
+  ok('the loop is 6 minutes long', close(m.loopEnd, 0, 0.01), m.loopEnd);
+  ok('the HUD clock keeps ticking while the light holds still', at[60].clock !== at[119].clock && at[181].clock !== at[299].clock, [at[60].clock, at[119].clock, at[181].clock, at[299].clock]);
   ok('auto does not advance while paused', m.pausedDelta === 0);
-  ok('auto completes a full 24 h day in 600 s', close(m.fullDay, 0, 0.2) || close(m.fullDay, 24, 0.2), m.fullDay);
-  ok('cycle order night -> day -> auto -> night', JSON.stringify(m.seq) === '["day","auto","night","day"]', m.seq);
-  await ev(() => { localStorage.removeItem('neon_tod'); });
+  ok('choosing AUTO by day carries on from day', m.fromDay.a >= 180 && close(m.fromDay.t, 14.5, 0.01) && !m.fromDay.tween, m.fromDay);
+  ok('cycle order auto -> night -> day -> auto', JSON.stringify(m.seq) === '["night","day","auto","night"]', m.seq);
+  await ev(() => { localStorage.removeItem('neon_time'); });
 
   console.log('== UI: title, N key, menu, touch chip, HUD');
-  ok('default is night, button says so', await ev(() => GAME.tod.mode === 'night' && document.getElementById('btn-time-toggle').textContent === '[ TIME: NIGHT ]'));
+  const settle = () => ev(() => { for (let i = 0; i < 200 && GAME.tod.tween; i++) GAME.tod.update(0.05, false); });
+  ok('default is AUTO, button says so', await ev(() => GAME.tod.mode === 'auto' && document.getElementById('btn-time-toggle').textContent === '[ TIME: AUTO ]'));
   await p.click('#btn-time-toggle'); await p.waitForTimeout(100);
-  ok('title button -> DAY (saved)', await ev(() => GAME.tod.mode === 'day' && document.getElementById('btn-time-toggle').textContent === '[ TIME: DAY ]' && localStorage.getItem('neon_tod') === 'day'));
-  ok('switching to day clears the weather', await ev(() => GAME.weather.idx === 0));
-  await p.waitForTimeout(400); await ev(() => { for (let i = 0; i < 200 && GAME.tod.tween; i++) GAME.tod.update(0.05, false); });
-  await p.waitForTimeout(300);
+  ok('title button -> NIGHT (saved), neon drizzle', await ev(() => GAME.tod.mode === 'night' && localStorage.getItem('neon_time') === 'night' && GAME.weather.idx === 1));
+  await p.click('#btn-time-toggle'); await p.waitForTimeout(100);
+  ok('title button -> DAY (saved), weather clears', await ev(() => GAME.tod.mode === 'day' && document.getElementById('btn-time-toggle').textContent === '[ TIME: DAY ]' && localStorage.getItem('neon_time') === 'day' && GAME.weather.idx === 0));
+  await p.waitForTimeout(400); await settle(); await p.waitForTimeout(300);
   ok('time-lapse finished and the page is in day styling', await ev(() => !GAME.tod.tween && GAME.tod.day > 0.95 && document.body.classList.contains('is-day')), await ev(() => ({ t: GAME.tod.t, day: GAME.tod.day })));
   await p.keyboard.press('KeyN');
   ok('N key -> AUTO', await ev(() => GAME.tod.mode === 'auto'));
   await p.keyboard.press('KeyN');
   ok('N key -> NIGHT, weather back to the neon drizzle', await ev(() => GAME.tod.mode === 'night' && GAME.weather.idx === 1));
-  await p.waitForTimeout(400); await ev(() => { for (let i = 0; i < 200 && GAME.tod.tween; i++) GAME.tod.update(0.05, false); });
-  await p.waitForTimeout(300);
+  await p.waitForTimeout(400); await settle(); await p.waitForTimeout(300);
   ok('night styling restored', await ev(() => GAME.tod.day < 0.02 && !document.body.classList.contains('is-day')));
   await p.reload(); await p.waitForFunction(() => window.GAME, null, { timeout: 60000 });
-  ok('night survives a reload', await ev(() => GAME.tod.mode === 'night' && Math.abs(GAME.tod.t) < 0.01));
+  ok('NIGHT survives a reload', await ev(() => GAME.tod.mode === 'night' && Math.abs(GAME.tod.t) < 0.01));
+  await ev(() => { localStorage.removeItem('neon_time'); localStorage.setItem('neon_tod', 'night'); }); await p.reload(); await p.waitForFunction(() => window.GAME, null, { timeout: 60000 });
+  ok('a choice saved by the old setting does not hide AUTO', await ev(() => GAME.tod.mode === 'auto'));
   await ev(() => { GAME.tod.setMode('day'); }); await p.reload(); await p.waitForFunction(() => window.GAME, null, { timeout: 60000 });
   ok('DAY preference survives a reload and starts in daylight (no time-lapse)', await ev(() => GAME.tod.mode === 'day' && GAME.tod.day > 0.95 && !GAME.tod.tween));
   await p.click('#btn-deploy'); await p.waitForTimeout(700);
@@ -85,9 +100,8 @@ const close = (a, b, e) => Math.abs(a - b) <= (e === undefined ? 1e-6 : e);
   await p.click('#btn-time-toggle2'); await p.waitForTimeout(100);
   ok('pause-menu button cycles it', await ev(() => GAME.tod.mode === 'auto' && document.getElementById('btn-time-toggle2').textContent === '[ TIME: AUTO ]'));
   await ev(() => GAME.toggleControls(false));
-  // clock does not run while paused
-  await ev(() => { GAME.tod.setMode('auto'); GAME.tod.t = 9; GAME.toggleControls(true); }); const t0 = await ev(() => GAME.tod.t); await p.waitForTimeout(1200);
-  ok('auto clock is frozen while the menu is open', close(await ev(() => GAME.tod.t), t0, 1e-9));
+  await ev(() => { GAME.tod.setMode('auto'); GAME.toggleControls(true); }); const t0 = await ev(() => GAME.tod.a); await p.waitForTimeout(1200);
+  ok('auto clock is frozen while the menu is open', close(await ev(() => GAME.tod.a), t0, 1e-9));
   await ev(() => GAME.toggleControls(false));
 
   console.log('== touch: TIME chip');

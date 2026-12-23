@@ -4,7 +4,7 @@ let pass = 0, fail = 0; const ok = (n, c, x) => { c ? pass++ : fail++; console.l
 (async () => {
   const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const ctx = await b.newContext({ viewport: { width: 1100, height: 680 } });
-  const p = await ctx.newPage();
+  const p = await ctx.newPage(); await p.addInitScript(() => { try { for (const [k, v] of [['neon_gfx', 'high'], ['neon_portrait_ok', '1']]) if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (e) { /* no storage */ } }); /* keep software-rendered tests light */
   const errs = []; p.on('pageerror', e => errs.push('PAGEERROR ' + e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 200)); });
   const load = async () => { await p.goto(require('url').pathToFileURL(require('path').join(__dirname, '..', 'index.html')).href); await p.waitForFunction(() => window.GAME, null, { timeout: 60000 }); await p.waitForTimeout(300); };
   const ev = (f, a) => p.evaluate(f, a);
@@ -76,7 +76,7 @@ let pass = 0, fail = 0; const ok = (n, c, x) => { c ? pass++ : fail++; console.l
   ok('AUTO never climbs back to a level that was too slow', a.after >= a.best, a);
   const u = await ev(() => { const Q = GAME.quality, R = GAME.renderer, run = (secs, fps) => { for (let i = 0; i < secs * fps; i++) Q.tick(1 / fps, true, 60); };
     Q.setMode('ultra'); const full = R.dpr; run(30, 60); const held = Q.step === 0 && Q.mode === 'ultra';
-    run(6, 45); const lower = R.dpr, step = Q.step; run(30, 45); return { full, held, lower, step, end: Q.mode, saved: localStorage.getItem('neon_quality') }; });
+    run(6, 45); const lower = R.dpr, step = Q.step; run(30, 45); return { full, held, lower, step, end: Q.mode, saved: localStorage.getItem('neon_gfx') }; });
   ok('ULTRA keeps full quality while the frame rate holds', u.held, u);
   ok('ULTRA lowers its own resolution when frames drop', u.step >= 1 && u.lower < u.full, u);
   ok('ULTRA hands over to HIGH for this visit if it still cannot keep up', u.end === 'high' && u.saved === 'ultra', u);

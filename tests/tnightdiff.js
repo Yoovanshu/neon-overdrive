@@ -2,7 +2,7 @@ const { chromium } = require('playwright'); const fs = require('fs');
 (async () => {
   const shots = {};
   for (const [name, url] of [['old', 'file://' + process.cwd() + '/index_pre_day.html'], ['new', 'file://' + process.cwd() + '/index_new.html']]) {
-    const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 960, height: 540 } });
+    const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 960, height: 540 } }); await p.addInitScript(() => { try { for (const [k, v] of [['neon_gfx', 'high'], ['neon_portrait_ok', '1']]) if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (e) { /* no storage */ } }); /* keep software-rendered tests light */
     const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.goto(url); await p.waitForFunction(() => window.GAME, null, { timeout: 60000 });
     for (const [tag, X, Y, yaw, wx] of [['clear', 4000, 3237, 0, 0], ['drizzle', 6000, 6437, 0, 1]]) {

@@ -1,5 +1,6 @@
 // touch driving pedals: layout on every screen size, real multi-finger driving, joystick switch, layout editor
 const { chromium } = require('playwright');
+const served = require('./served');
 const SIZES = [['ipad-land-11', 1194, 834], ['ipad-9.7-land', 1024, 768], ['ipad-pro-12.9-land', 1366, 1024], ['ipad-port-11', 834, 1194], ['ipad-mini-port', 744, 1133], ['phone-land', 844, 390], ['phone-port', 390, 844]];
 const URL = require('url').pathToFileURL(require('path').join(__dirname, '..', 'index.html')).href;
 let pass = 0, fail = 0; const ok = (n, c, x) => { c ? pass++ : fail++; console.log((c ? '  PASS ' : '  FAIL ') + n + (x !== undefined ? ' ' + JSON.stringify(x) : '')); };
@@ -7,9 +8,9 @@ let pass = 0, fail = 0; const ok = (n, c, x) => { c ? pass++ : fail++; console.l
   const b = await chromium.launch();
   const open = async (W, H) => {
     const ctx = await b.newContext({ viewport: { width: W, height: H }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
-    const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+    const p = await ctx.newPage(); await p.addInitScript(() => { try { for (const [k, v] of [['neon_gfx', 'high'], ['neon_portrait_ok', '1']]) if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (e) { /* no storage */ } }); /* keep software-rendered tests light */ const errs = []; p.on('pageerror', (e) => errs.push(e.message));
     await p.addInitScript(() => { window.__realRaf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = () => 0; });
-    await p.goto(URL); await p.waitForFunction(() => window.GAME, null, { timeout: 90000 });
+    await p.goto(await served(p, URL)); await p.waitForFunction(() => window.GAME, null, { timeout: 90000 });
     const cdp = await ctx.newCDPSession(p), fingers = {};
     const send = (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: Object.entries(fingers).map(([id, pt]) => ({ x: pt.x, y: pt.y, id: +id })) });
     const t = {

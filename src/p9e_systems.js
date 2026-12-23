@@ -1,5 +1,6 @@
 /* ---------------------------- SYSTEMS: SAVE / QUALITY / GAMEPAD / SHARDS / STATS / TIPS ---------------------------- */
-const SAVE_KEY = 'neon_save_v1', QUALITY_KEY = 'neon_quality', FPS_KEY = 'neon_fps';
+const SAVE_KEY = 'neon_save_v1', QUALITY_KEY = 'neon_gfx', FPS_KEY = 'neon_fps';
+const ULTRA_TRY_KEY = 'neon_ultra_try', ULTRA_FAIL_KEY = 'neon_ultra_fail';
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode / quota */ } }
 function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { /* ok */ } }
@@ -15,7 +16,7 @@ const QUALITY_LEVELS = [
   { name: 'LOW', maxDpr: 1, scale: 0.8, msaa: 0, refl: false, dist: 1700, shadows: false },
   { name: 'LOW', maxDpr: 1, scale: 0.65, msaa: 0, refl: false, dist: 1500, shadows: false }
 ];
-// Above the ladder, only ever by choice (AUTO never picks it): the screen's full resolution, true sun
+// Above the ladder, and the default (AUTO never picks it): the screen's full resolution, true sun
 // shadows and more detail further away
 const ULTRA_QUALITY = { name: 'ULTRA', ultra: true, maxDpr: 3, minDpr: 2, maxPixels: 8e6, scale: 1, msaa: 4, refl: true,
   dist: 3200, mirrorDist: 2600, fogK: 0.85, lifeFar: 1900, actorDetail: 1.8, shadows: true, sunMap: 3072 };
@@ -25,7 +26,22 @@ const ULTRA_STEPS = [{}, { res: 0.86 }, { res: 0.74 }, { res: 0.6, msaa: 2, sunM
 const QUALITY_MODES = ['auto', 'low', 'medium', 'high', 'ultra'], QUALITY_PRESET = { high: 0, medium: 2, low: 4, ultra: 0 };
 class QualityManager {
   constructor(renderer) {
-    this.r = renderer; this.mode = lsGet(QUALITY_KEY); if (QUALITY_MODES.indexOf(this.mode) < 0) this.mode = 'high';   // full quality unless you choose otherwise
+    this.r = renderer; this.mode = lsGet(QUALITY_KEY);
+    if (QUALITY_MODES.indexOf(this.mode) < 0) {                        // ULTRA unless you choose otherwise
+      const old = lsGet('neon_quality');                               // an earlier choice still counts, except HIGH: that was just the default
+      this.mode = QUALITY_MODES.indexOf(old) >= 0 && old !== 'high' ? old : 'ultra';
+    }
+    // a phone can close the whole page if ULTRA needs too much memory: if the last start never got going, use HIGH
+    // this time, and keep HIGH if it happens again
+    if (this.mode === 'ultra' && lsGet(ULTRA_TRY_KEY)) {
+      this.mode = 'high'; this.recovered = true;
+      if (lsGet(ULTRA_FAIL_KEY)) lsSet(QUALITY_KEY, 'high'); else lsSet(ULTRA_FAIL_KEY, '1');
+    }
+    lsDel(ULTRA_TRY_KEY); this.proven = 0;
+    if (this.mode === 'ultra') lsSet(ULTRA_TRY_KEY, '1');
+    // leaving or hiding the page normally is not a crash
+    window.addEventListener('pagehide', () => lsDel(ULTRA_TRY_KEY));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) lsDel(ULTRA_TRY_KEY); });
     const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
     this.level = this.mode === 'auto' ? (coarse ? 2 : 0) : QUALITY_PRESET[this.mode];
     this.best = 0; this.acc = 0; this.frames = 0; this.good = 0; this.fps = 60; this.showFps = lsGet(FPS_KEY) === '1';
@@ -75,6 +91,7 @@ class QualityManager {
     const ultra = this.mode === 'ultra';
     if (!active || !(raw > 0) || (raw > 0.5 && !ultra)) { this.acc = 0; this.frames = 0; this.slow = 0; return; }
     const T = target || 60;
+    if (ultra && this.proven < 20 && (this.proven += Math.min(raw, 0.5)) >= 20) { lsDel(ULTRA_TRY_KEY); lsDel(ULTRA_FAIL_KEY); }   // it runs here
     this.acc += Math.min(raw, 0.5); this.frames++;                    // ULTRA must notice even very slow frames
     if (this.acc < (ultra ? 1.5 : 2.5)) return;
     this.fps = this.frames / this.acc; this.acc = 0; this.frames = 0;
@@ -209,7 +226,7 @@ const TIPS = [
   { id: 'wanted', when: (g) => g.police.wantedLevel > 0, text: { key: 'Cops are on you: break line of sight and stay hidden until the stars fade. A Chop-Shop resprays the heat away.', touch: 'Cops are on you: break line of sight and stay hidden until the stars fade. A Chop-Shop resprays the heat away.', pad: 'Cops are on you: break line of sight and stay hidden until the stars fade. A Chop-Shop resprays the heat away.' } },
   { id: 'shard', when: (g) => g.shards.nearestDist(g.player.pos.x, g.player.pos.y) < 420, text: { key: 'A purple data shard is close — 30 are hidden around the city, $250 each.', touch: 'A purple data shard is close — 30 are hidden around the city, $250 each.', pad: 'A purple data shard is close — 30 are hidden around the city, $250 each.' } },
   { id: 'map', when: (g, t) => t > 75, text: { key: 'M opens the tactical map: see the story so far, or click the map to drop a GPS pin.', touch: 'MAP opens the tactical map: see the story so far, or tap the map to drop a GPS pin.', pad: 'D-pad up opens the map.' } },
-  { id: 'time', when: (g, t) => t > 200, text: { key: 'Press N to switch between night, day and a full day/night cycle.', touch: 'TIME switches between night, day and a full day/night cycle.', pad: 'Right-stick click switches night / day / auto.' } }
+  { id: 'time', when: (g, t) => t > 200, text: { key: 'Press N to switch between night, day and AUTO, where they take turns.', touch: 'TIME switches between night, day and AUTO, where they take turns.', pad: 'Right-stick click switches night / day / auto.' } }
 ];
 class Tips {
   constructor() { this.seen = {}; this.t = 0; this.acc = 0; this.cool = 0; }

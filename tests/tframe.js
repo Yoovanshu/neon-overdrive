@@ -10,12 +10,14 @@ const { chromium } = require('playwright'); const http = require('http'), fs = r
   });
   await new Promise((ok) => srv.listen(0, ok));
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=document-user-activation-required'] });
-  const p = await b.newPage({ viewport: { width: 900, height: 560 } });
+  const p = await b.newPage({ viewport: { width: 900, height: 560 } }); await p.addInitScript(() => { try { for (const [k, v] of [['neon_gfx', 'high'], ['neon_portrait_ok', '1']]) if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (e) { /* no storage */ } }); /* keep software-rendered tests light */
   const errs = {}; const note = (s) => { if (/ReadPixels/.test(s)) return; errs[s.slice(0, 200)] = (errs[s.slice(0, 200)] || 0) + 1; };
   p.on('console', (m) => { if (/error|warn/.test(m.type())) note(m.type() + ': ' + m.text()); }); p.on('pageerror', (e) => note('PAGEERROR: ' + e.message));
   await p.goto('http://localhost:' + srv.address().port + '/');
   const f = await (await p.waitForSelector('iframe')).contentFrame();
-  await f.waitForFunction(() => window.GAME, null, { timeout: 90000 }); await p.waitForTimeout(2000);
+  await f.waitForFunction(() => window.GAME, null, { timeout: 90000 });
+  await f.evaluate(() => GAME.quality.setMode('high'));      // no storage in this frame: the software renderer needs the lighter level
+  await p.waitForTimeout(2000);
   await f.click('#btn-deploy'); await p.waitForTimeout(1500);
   const read = () => f.evaluate(() => { let gp; try { navigator.getGamepads(); gp = 'allowed'; } catch (e) { gp = 'blocked'; } let st; try { localStorage.length; st = 'ok'; } catch (e) { st = 'blocked'; }
     return { gamepad: gp, storage: st, state: GAME.state, draws: GAME.draws || 0, steps: GAME.fixedFrames || 0, audio: GAME.sound.ctx ? GAME.sound.ctx.state : 'none', y: Math.round(GAME.player.y) }; });

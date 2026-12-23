@@ -4,7 +4,7 @@ const SIZES = [['ipad-land-11', 1194, 834], ['ipad-9.7-land', 1024, 768], ['ipad
   const b = await chromium.launch();
   for (const [name, W, H] of SIZES) {
     const ctx = await b.newContext({ viewport: { width: W, height: H }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
-    const p = await ctx.newPage();
+    const p = await ctx.newPage(); await p.addInitScript(() => { try { for (const [k, v] of [['neon_gfx', 'high'], ['neon_portrait_ok', '1']]) if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (e) { /* no storage */ } }); /* keep software-rendered tests light */
     const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.goto(require('url').pathToFileURL(require('path').join(__dirname, '..', 'index.html')).href); await p.waitForFunction(() => window.GAME, null, { timeout: 60000 });
     await p.waitForTimeout(300);

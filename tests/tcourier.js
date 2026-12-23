@@ -1,7 +1,7 @@
 // can a cautious driver win the first job from the new starting spot?  and does TRY AGAIN ever park inside a wall?
 const { chromium } = require('playwright'); const path = require('path');
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 640, height: 400 } });
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 640, height: 400 } }); await p.addInitScript(() => { try { for (const [k, v] of [['neon_gfx', 'high'], ['neon_portrait_ok', '1']]) if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (e) { /* no storage */ } }); /* keep software-rendered tests light */
   await p.addInitScript(() => { window.requestAnimationFrame = () => 0; let sd = 9; Math.random = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }; });
   await p.goto('file://' + path.resolve(process.argv[2] || require('path').join(__dirname, '..', 'index.html'))); await p.waitForFunction(() => window.GAME, null, { timeout: 90000 });
   const drive = (skill) => p.evaluate((skill) => {

@@ -2,16 +2,17 @@
 // frame pacing / idle throttling (heat), GPU preference, polish.
 // run: node t30_feel.js [path/to/index.html]
 const { chromium } = require('playwright');
+const served = require('./served');
 const URL = process.argv[2] || require('url').pathToFileURL(require('path').join(__dirname, '..', 'index.html')).href;
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS', name, extra !== undefined ? JSON.stringify(extra) : ''); } else { fail++; console.log('  FAIL', name, extra !== undefined ? JSON.stringify(extra) : ''); } };
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1180, height: 800 }, deviceScaleFactor: 1 });
-  const p = await ctx.newPage();
+  const p = await ctx.newPage(); await p.addInitScript(() => { try { for (const [k, v] of [['neon_gfx', 'high'], ['neon_portrait_ok', '1']]) if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (e) { /* no storage */ } }); /* keep software-rendered tests light */
   const errs = []; p.on('pageerror', e => errs.push('PAGEERROR ' + e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 200)); });
   const ev = (f, a) => p.evaluate(f, a);
-  await p.goto(URL); await p.waitForFunction(() => window.GAME, null, { timeout: 60000 });
+  await p.goto(await served(p, URL)); await p.waitForFunction(() => window.GAME, null, { timeout: 60000 });
   await ev(() => { localStorage.clear(); localStorage.setItem('neon_touch_ui_v2', '0'); });
   await p.reload(); await p.waitForFunction(() => window.GAME, null, { timeout: 60000 });
   await ev(() => { GAME.startFromTitle(); const g = GAME; g.renderer.render = () => {}; g.police.update = () => {}; g.traffic.update = () => {}; g.player.hurt = () => {}; g.missions.beaconCool = 1e9; g.vehicles = g.vehicles.filter(v => v.isPersonal); g.peds = []; g.animals = []; });

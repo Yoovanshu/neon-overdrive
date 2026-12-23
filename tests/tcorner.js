@@ -2,7 +2,7 @@ const { chromium } = require('playwright');
 (async () => {
   const url = process.argv[2];
   const b = await chromium.launch();
-  const p = await b.newPage({ viewport: { width: 640, height: 360 } });
+  const p = await b.newPage({ viewport: { width: 640, height: 360 } }); await p.addInitScript(() => { try { for (const [k, v] of [['neon_gfx', 'high'], ['neon_portrait_ok', '1']]) if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (e) { /* no storage */ } }); /* keep software-rendered tests light */
   p.on('pageerror', e => console.log('PAGEERROR', e.message));
   await p.goto(url);
   await p.waitForFunction(()=>window.GAME, null, {timeout:60000});

@@ -158,18 +158,6 @@ class TouchControls {
       tb.after(b); this.moveBtns.push(b);
     }
     this.moveLabels();
-    const fs = document.getElementById('btn-fullscreen');
-    if (fs) {
-      const el = document.documentElement;
-      if (!(el.requestFullscreen || el.webkitRequestFullscreen)) fs.hidden = true;
-      else fs.addEventListener('click', () => {
-        try {
-          const inFs = document.fullscreenElement || document.webkitFullscreenElement;
-          if (inFs) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-          else { const p = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (p && p.then) p.then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (x) { /* ok */ } }).catch(() => {}); }
-        } catch (e) { /* unsupported */ }
-      });
-    }
     const us = document.getElementById('btn-unstuck');
     if (us) us.addEventListener('click', () => { if (this.g.state === 'playing') { this.g.toggleControls(false); this.g.unstuckPlayer(); } });
     this.tlLegend = document.getElementById('touch-legend');
@@ -594,5 +582,89 @@ class TouchControls {
     this.root.classList.remove('editing', 'dragging'); this.edit.hidden = true; this.editBar.hidden = true; this.editBar.style.top = '';
     for (const id in this.items) this.items[id].classList.remove('tc-ed-bad');
     this.saveLayout(); this.layoutDirty = true;
+  }
+}
+
+/* ---------------------------- SCREEN: full-screen button, landscape prompt for phones ---------------------------- */
+const PORTRAIT_OK_KEY = 'neon_portrait_ok';
+const FS_ICON = { enter: 'M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5', exit: 'M8 3v5H3M21 8h-5V3M16 21v-5h5M3 16h5v5' };
+class ScreenMode {
+  constructor(g) {
+    const $ = (id) => document.getElementById(id), n = window.navigator || {}, el = document.documentElement;
+    const mm = (q) => !!(window.matchMedia && matchMedia(q).matches);
+    this.g = g; this.el = el; this.placedAt = 0;
+    this.phone = mm('(pointer: coarse)') && Math.min(screen.width, screen.height) < 600;     // tablets are big enough either way
+    this.ios = /iPhone|iPad|iPod/.test(n.userAgent || '') || (/Mac/.test(n.platform || '') && n.maxTouchPoints > 1);
+    this.installed = n.standalone === true || mm('(display-mode: standalone)') || mm('(display-mode: fullscreen)');   // opened from a home-screen icon
+    this.request = el.requestFullscreen || el.webkitRequestFullscreen;
+    this.can = !!this.request && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+    this.offer = !this.installed && (this.can || this.ios);     // iPhone browsers cannot do it: they get the home-screen steps
+    this.portraitOk = false; try { this.portraitOk = localStorage.getItem(PORTRAIT_OK_KEY) === '1'; } catch (e) { /* private mode */ }
+    this.btn = $('fs-btn'); this.menuBtn = $('btn-fullscreen'); this.nudge = $('rotate-nudge'); this.help = $('fs-help');
+    for (const b of [this.btn, this.menuBtn]) {
+      if (!b) continue;
+      b.addEventListener('pointerdown', (e) => e.preventDefault());        // never take keyboard focus: SPACE must stay the handbrake
+      b.addEventListener('click', () => { this.toggle(); b.blur(); });
+    }
+    if (this.menuBtn) this.menuBtn.hidden = !this.offer;
+    document.body.classList.toggle('has-fs', this.offer);
+    $('fs-help-ok').addEventListener('click', () => { this.help.hidden = true; });
+    $('rn-full').hidden = !(this.can && !this.ios && screen.orientation && screen.orientation.lock);
+    $('rn-full').addEventListener('click', () => this.enter());
+    $('rn-portrait').addEventListener('click', () => this.allowPortrait());
+    // Android phones: starting the game goes full screen and sideways by itself
+    for (const id of ['btn-deploy', 'btn-newgame']) $(id).addEventListener('click', () => {
+      const wantsUpright = this.portraitOk && window.innerHeight > window.innerWidth;
+      if (this.phone && this.can && !this.ios && !this.installed && !wantsUpright && !this.inFull) this.enter();
+    });
+    const later = () => setTimeout(() => this.sync(), 150);
+    window.addEventListener('resize', () => this.sync());
+    window.addEventListener('orientationchange', later);
+    for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { this.label(); later(); });
+    this.label(); this.sync();
+  }
+  get inFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  enter() {
+    const turn = () => { if (this.phone && !this.portraitOk) { try { const l = screen.orientation.lock('landscape'); if (l) l.catch(() => {}); } catch (e) { /* not supported */ } } };
+    try { const p = this.request.call(this.el, { navigationUI: 'hide' }); if (p && p.then) p.then(turn, () => {}); else turn(); } catch (e) { /* refused */ }
+  }
+  toggle() {
+    if (!this.can) { this.help.hidden = false; return; }
+    if (!this.inFull) { this.enter(); return; }
+    try { const p = (document.exitFullscreen || document.webkitExitFullscreen).call(document); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ok */ }
+  }
+  label() {
+    const on = this.inFull, text = on ? 'EXIT FULL SCREEN' : 'FULL SCREEN';
+    this.btn.querySelector('path').setAttribute('d', on ? FS_ICON.exit : FS_ICON.enter);
+    this.btn.querySelector('span').textContent = text; this.btn.title = text; this.btn.setAttribute('aria-label', text);
+    if (this.menuBtn) this.menuBtn.textContent = '[ ' + text + ' ]';
+  }
+  allowPortrait() {
+    this.portraitOk = true; try { localStorage.setItem(PORTRAIT_OK_KEY, '1'); } catch (e) { /* ok */ }
+    const resume = this.pausedByMe; this.sync();
+    if (resume) this.g.toggleControls(false);
+  }
+  sync() {
+    const want = this.phone && !this.portraitOk && window.innerHeight > window.innerWidth;
+    if (want === !this.nudge.hidden) return;
+    this.nudge.hidden = !want; this.pausedByMe = false;
+    const g = this.g;                     // the city must not carry on behind the message
+    if (want && g.state === 'playing' && !g.frozen) { g.toggleControls(true); this.pausedByMe = true; }
+  }
+  // where the corner button sits: bottom right on the menus, under the radar while playing
+  update(g) {
+    if (!this.offer) return;
+    const playing = g.state === 'playing' && !g.frozen;
+    const show = playing || (!g.panel && document.getElementById('stats-panel').hidden && (g.state === 'attract' || g.controlsOpen));
+    if (this.btn.hidden === show) this.btn.hidden = !show;
+    if (this.btn.classList.contains('in-game') !== playing) { this.btn.classList.toggle('in-game', playing); this.btn.style.top = this.btn.style.right = ''; this.placedAt = 0; }
+    const now = performance.now();
+    if (!playing || now - this.placedAt < 300) return;
+    this.placedAt = now;
+    const w = document.getElementById('hud-weather').getBoundingClientRect();
+    if (!w.width) return;
+    const tall = window.innerHeight > window.innerWidth;      // upright: below the weather label; otherwise beside it
+    this.btn.style.top = Math.round(tall ? w.bottom + 8 : w.top) + 'px';
+    this.btn.style.right = Math.round(window.innerWidth - (tall ? w.right : w.left - 8)) + 'px';
   }
 }

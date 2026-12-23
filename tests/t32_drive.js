@@ -7,7 +7,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS', na
 // seconds from rest to 100 km/h that each vehicle is allowed to take
 const WANT = { valkyrie: [3.1, 4.5], enforcer: [3.4, 4.9], kitsune: [2.3, 3.4], mule: [6.9, 9.6], metrocab: [5.2, 7.5], sedan: [5.2, 7], hatch: [5.2, 7], suv: [5.6, 7.9], pickup: [6, 7.9], van: [7.3, 10.5], muscle: [3, 4.2], supercar: [2.3, 3.3], limo: [6.5, 9.2], bus: [11.2, 15.7], scooter: [6, 8.8], sportbike: [2.1, 3.1], chopper: [3.4, 5], apc: [7.8, 11.4], armytruck: [8.6, 12.2] };
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 640, height: 400 } });
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 640, height: 400 } }); await p.addInitScript(() => { try { for (const [k, v] of [['neon_gfx', 'high'], ['neon_portrait_ok', '1']]) if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (e) { /* no storage */ } }); /* keep software-rendered tests light */
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.addInitScript(() => { window.requestAnimationFrame = () => 0; let sd = 3; Math.random = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }; });
   await p.goto(URL); await p.waitForFunction(() => window.GAME, null, { timeout: 90000 });

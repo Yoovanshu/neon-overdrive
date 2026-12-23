@@ -13,7 +13,7 @@ const UA = {
   // d: { ua, platform, points, coarse, w, h, touch, seed }
   const open = async (d) => {
     const ctx = await b.newContext({ viewport: { width: d.w || 1180, height: d.h || 820 }, hasTouch: !!d.touch, userAgent: d.ua });
-    const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+    const p = await ctx.newPage(); await p.addInitScript(() => { try { for (const [k, v] of [['neon_gfx', 'high'], ['neon_portrait_ok', '1']]) if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (e) { /* no storage */ } }); /* keep software-rendered tests light */ p.on('pageerror', (e) => errs.push(e.message));
     await p.addInitScript((d) => {
       window.__realRaf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = () => 0;
       Object.defineProperty(navigator, 'platform', { get: () => d.platform });

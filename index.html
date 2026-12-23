@@ -37,7 +37,7 @@ body { color: var(--fg); font-family: var(--sans); -webkit-user-select: none; us
 .hud.off { display: none !important; }
 
 /* top-left */
-#hud-top-left { top: 14px; left: 14px; display: flex; flex-direction: column; gap: 6px; max-width: min(360px, 62vw); }
+#hud-top-left { top: calc(14px + env(safe-area-inset-top, 0px)); left: calc(14px + env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: 6px; max-width: min(360px, 62vw); }
 #hud-wanted { display: flex; gap: 4px; }
 .star { font-size: 24px; line-height: 1; color: #263049; transition: color .15s, text-shadow .15s; }
 .star.active { color: var(--crimson); text-shadow: 0 0 8px var(--crimson), 0 0 16px var(--cyan); }
@@ -50,16 +50,16 @@ body { color: var(--fg); font-family: var(--sans); -webkit-user-select: none; us
 #hud-mission-obj { font-size: 11px; color: var(--fg); margin-top: 3px; letter-spacing: .03em; text-transform: none; font-family: var(--sans); line-height: 1.35; }
 
 /* top-center */
-#hud-radio-banner { top: 16px; left: 50%; transform: translateX(-50%); padding: 7px 18px; border-radius: 999px; background: rgba(5,8,18,.8); border: 1px solid var(--magenta); color: var(--fg); font-size: 12px; box-shadow: 0 0 16px rgba(255,0,127,.35); opacity: 0; transition: opacity .35s; white-space: nowrap; }
+#hud-radio-banner { top: calc(16px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); padding: 7px 18px; border-radius: 999px; background: rgba(5,8,18,.8); border: 1px solid var(--magenta); color: var(--fg); font-size: 12px; box-shadow: 0 0 16px rgba(255,0,127,.35); opacity: 0; transition: opacity .35s; white-space: nowrap; }
 #hud-radio-banner.show { opacity: 1; }
 
 /* top-right */
-#hud-top-right { top: 14px; right: 14px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+#hud-top-right { top: calc(14px + env(safe-area-inset-top, 0px)); right: calc(14px + env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 #minimapCanvas { width: 180px; height: 180px; border-radius: 50%; border: 2px solid var(--cyan); box-shadow: 0 0 18px rgba(0,245,255,.5), inset 0 0 22px rgba(0,245,255,.25); background: #040810; }
 #hud-weather { font-size: 10px; padding: 3px 9px; border: 1px solid var(--line); background: var(--panel); color: var(--cyan); border-radius: 3px; }
 
 /* bottom-left */
-#hud-bottom-left { left: 14px; bottom: 14px; width: min(240px, 46vw); display: flex; flex-direction: column; gap: 6px; }
+#hud-bottom-left { left: calc(14px + env(safe-area-inset-left, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: min(240px, 46vw); display: flex; flex-direction: column; gap: 6px; }
 .vital { display: grid; grid-template-columns: 54px 1fr; align-items: center; gap: 8px; font-size: 9px; color: var(--dim); }
 .bar { height: 10px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14); overflow: hidden; border-radius: 2px; transition: opacity .25s; }
 .bar > i { display: block; height: 100%; width: 100%; transform-origin: left center; transition: width .12s linear; }
@@ -90,7 +90,7 @@ body.touch-on.tc-portrait #hud-veh { width: min(170px, 30vw); }
 @media (max-height: 520px) { #hud-veh { margin-bottom: 2px; } #hud-veh .veh-top b { font-size: 12px; } #hud-car-hp-bar { height: 10px; } #hud-veh.low .veh-warn { display: none; } }
 
 /* bottom-right */
-#hud-bottom-right { right: 14px; bottom: 14px; text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+#hud-bottom-right { right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 #hud-speed { font-size: 40px; font-weight: 700; color: var(--cyan); text-shadow: 0 0 14px rgba(0,245,255,.7); font-variant-numeric: tabular-nums; line-height: 1; }
 #hud-speed small { font-size: 12px; color: var(--dim); }
 #hud-gear { font-size: 16px; color: var(--amber); }
@@ -105,7 +105,36 @@ body.touch-on.tc-portrait #hud-veh { width: min(170px, 30vw); }
 #shop-banner b { color: var(--amber); }
 
 /* overlays */
-.overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px)); }
+/* full-screen corner button */
+#fs-btn { position: absolute; z-index: 42; right: calc(12px + env(safe-area-inset-right, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; justify-content: center; gap: 9px; min-width: 46px; height: 46px; padding: 0 12px; font: 11px var(--mono); letter-spacing: .14em; color: var(--cyan); background: rgba(5,8,18,.82); border: 1px solid var(--cyan); border-radius: 10px; box-shadow: 0 0 14px rgba(0,245,255,.3); cursor: pointer; touch-action: manipulation; }
+#fs-btn[hidden] { display: none; }
+#fs-btn:hover { background: rgba(0,245,255,.22); }
+#fs-btn svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: square; }
+#fs-btn.in-game { bottom: auto; right: calc(14px + env(safe-area-inset-right, 0px)); min-width: 36px; width: 36px; height: 36px; padding: 0; opacity: .85; }
+#fs-btn.in-game span { display: none; }
+#fs-btn.in-game svg { width: 18px; height: 18px; }
+@media (max-width: 900px), (max-height: 560px) { #fs-btn span { display: none; } }
+/* keep the menus clear of the button unless the window is wide enough for it to sit beside them */
+@media (max-width: 1120px), (max-height: 560px) {
+  body.has-fs #title-overlay, body.has-fs #controls-overlay { padding-bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
+}
+/* a phone on its side has width to spare and no height: the button gets a side gutter instead */
+@media (max-height: 560px) and (orientation: landscape) {
+  body.has-fs #title-overlay, body.has-fs #controls-overlay { padding: 8px calc(66px + env(safe-area-inset-right, 0px)) 8px calc(66px + env(safe-area-inset-left, 0px)); }
+}
+/* landscape prompt and home-screen help */
+.sheet { position: absolute; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(3,5,12,.95); font-family: var(--mono); text-align: center; overflow: auto; }
+.sheet[hidden] { display: none; }
+.sheet > div { display: flex; flex-direction: column; align-items: center; gap: 14px; width: min(340px, 100%); margin: auto; color: var(--fg); }
+.sheet b { font-size: 17px; letter-spacing: .12em; color: var(--cyan); text-shadow: 0 0 12px rgba(0,245,255,.7); }
+.sheet p { margin: 0; font-size: 13px; line-height: 1.5; }
+.sheet ol { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.8; text-align: left; }
+.sheet small { font-size: 11px; line-height: 1.5; color: var(--dim); }
+.sheet button { width: 100%; min-height: 48px; font-family: var(--mono); font-size: 14px; letter-spacing: .1em; color: var(--cyan); background: rgba(0,245,255,.1); border: 1px solid var(--cyan); border-radius: 6px; cursor: pointer; }
+.sheet button[hidden] { display: none; }
+.rn-phone { width: 46px; height: 80px; border: 3px solid var(--amber); border-radius: 9px; box-shadow: 0 0 14px rgba(255,190,0,.5); margin: 8px 0 4px; animation: rnTurn 2.2s ease-in-out infinite; }
+@keyframes rnTurn { 0%, 25% { transform: rotate(0); } 65%, 100% { transform: rotate(-90deg); } }
 #title-overlay { background: radial-gradient(ellipse at center, rgba(3,5,12,.15) 0%, rgba(3,5,12,.6) 100%); }
 .glass { width: min(780px, 100%); max-height: 100%; overflow: auto; padding: 26px 30px 22px; background: rgba(8,12,26,.58); border: 1px solid var(--line); border-radius: 10px; backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); box-shadow: 0 0 40px rgba(0,245,255,.18), inset 0 0 40px rgba(255,0,127,.06); }
 .glass h1 { margin: 0; font-family: var(--mono); font-size: clamp(22px, 4.6vw, 42px); letter-spacing: .14em; line-height: 1.12; color: var(--cyan); text-shadow: 0 0 14px rgba(0,245,255,.75), 3px 2px 0 rgba(255,0,127,.55); text-wrap: balance; }
@@ -455,6 +484,13 @@ body.photo-on #st-call, body.photo-on #st-obj, body.photo-on #st-banner, body.ph
 body.touch-on.tc-pedals #hud-bottom-left { left: calc(var(--sl) + 16px); bottom: calc(var(--sb) + 156px * var(--u)); }
 body.touch-on.tc-pedals.tc-portrait #hud-bottom-right { left: calc(var(--sl) + 16px); bottom: calc(var(--sb) + 156px * var(--u) + 62px); }
 body.touch-on.tc-pedals.tc-portrait #st-obj { bottom: calc(var(--sb) + 156px * var(--u) + 190px); }
+/* the smallest phones on their side: a smaller radar and speed read-out stop things overlapping */
+@media (max-width: 600px) and (max-height: 400px) {
+  body.touch-on #minimapCanvas { width: 100px; height: 100px; }
+  body.touch-on #hud-speed { font-size: 22px; }
+  body.touch-on #hud-bottom-left { width: 19vw; }
+  .tc-util, .tc-weapons { left: 52%; }
+}
 </style>
 </head>
 <body>
@@ -506,9 +542,9 @@ body.touch-on.tc-pedals.tc-portrait #st-obj { bottom: calc(var(--sb) + 156px * v
     <div class="glass">
       <h1>NEON OVERDRIVE <span>//</span> MIDNIGHT CITY</h1>
       <div class="sub">A crew story in five chapters. A missing driver. A city to take back.</div>
-      <button id="btn-deploy" type="button">[ DEPLOY INTO NIGHT ]</button>
+      <button id="btn-deploy" type="button">[ DEPLOY INTO THE CITY ]</button>
       <button id="btn-newgame" type="button" hidden>[ NEW GAME ]</button>
-      <div class="menu-actions"><button id="btn-settings" type="button">[ SETTINGS ]</button><button id="btn-touch-toggle" type="button">[ TOUCH CONTROLS: OFF ]</button><button id="btn-time-toggle" type="button">[ TIME: NIGHT ]</button><button id="btn-quality" type="button">[ GRAPHICS: AUTO ]</button><button id="btn-sound-test" type="button">[ SOUND TEST ]</button><button id="btn-stats" type="button">[ STATS ]</button><button id="btn-fps" type="button">[ FPS: OFF ]</button><label class="vol">VOLUME <input id="snd-vol" type="range" min="0" max="100" value="90" aria-label="Volume"></label></div>
+      <div class="menu-actions"><button id="btn-settings" type="button">[ SETTINGS ]</button><button id="btn-touch-toggle" type="button">[ TOUCH CONTROLS: OFF ]</button><button id="btn-time-toggle" type="button">[ TIME: AUTO ]</button><button id="btn-quality" type="button">[ GRAPHICS: ULTRA ]</button><button id="btn-sound-test" type="button">[ SOUND TEST ]</button><button id="btn-stats" type="button">[ STATS ]</button><button id="btn-fps" type="button">[ FPS: OFF ]</button><label class="vol">VOLUME <input id="snd-vol" type="range" min="0" max="100" value="90" aria-label="Volume"></label></div>
       <div class="legend">
         <div><kbd>W A S D / ↑ ↓ ← →</kbd><span>Drive / move (camera-relative on foot)</span></div>
         <div><kbd>MOUSE</kbd><span>Click the game, then move the mouse / trackpad to look &amp; aim (ESC frees it)</span></div>
@@ -529,7 +565,7 @@ body.touch-on.tc-pedals.tc-portrait #st-obj { bottom: calc(var(--sb) + 156px * v
         <div><kbd>P</kbd><span>Mute</span></div>
         <div><kbd>F9</kbd><span>Emergency unstuck</span></div>
         <div><kbd>RMB DRAG</kbd><span>Look around without locking the mouse</span></div>
-        <div><kbd>N</kbd><span>Time of day: night / day / auto</span></div>
+        <div><kbd>N</kbd><span>Time of day: auto / night / day</span></div>
         <div><kbd>CONTROLLER</kbd><span>LS move/steer · RT gas (fire on foot) · LT brake · RS aim · RB fire · A drift/dash · B nitro/sprint</span></div>
         <div><kbd>CONTROLLER</kbd><span>Y enter/exit · X frag · LB valet · D-pad: map, job log, weapons · Start menu · Back radio · R3 time</span></div>
         <div><kbd>J</kbd><span>Touch controls: automatic on phones and tablets; J overrides</span></div>
@@ -553,7 +589,7 @@ body.touch-on.tc-pedals.tc-portrait #st-obj { bottom: calc(var(--sb) + 156px * v
         <div><kbd>RADIO</kbd><span>Next radio station (in a car)</span></div>
         <div><kbd>GIG</kbd><span>Taxi / vigilante gig (Metrocab or Enforcer)</span></div>
         <div><kbd>MUTE</kbd><span>Mute / unmute audio</span></div>
-        <div><kbd>TIME</kbd><span>Cycle time of day: night, day, auto (full day/night cycle)</span></div>
+        <div><kbd>TIME</kbd><span>Time of day: AUTO (2 min night, 2 min day, slow change between), NIGHT or DAY</span></div>
         <div><kbd>MENU</kbd><span>This screen (pauses). Also: Unstuck, Fullscreen, touch toggle</span></div>
         <div><kbd>DRAG</kbd><span>Swipe on empty screen to look around and tilt; pinch with two fingers to bring the camera closer or farther</span></div>
         <div><kbd>LAYOUT</kbd><span>MENU → EDIT TOUCH LAYOUT: drag any button anywhere, pinch or ± to resize (remembered)</span></div>
@@ -570,11 +606,28 @@ body.touch-on.tc-pedals.tc-portrait #st-obj { bottom: calc(var(--sb) + 156px * v
     <div class="glass">
       <h1 style="font-size:clamp(20px,3.4vw,30px)">CONTROLS</h1>
       <div class="sub" id="controls-sub">Paused — press ESC to resume</div>
-      <div class="menu-actions"><button id="btn-career" type="button">[ CAREER &amp; CHALLENGES — L ]</button><button id="btn-cheats" type="button">[ CHEATS — ` ]</button><button id="btn-photo" type="button">[ PHOTO MODE — C ]</button><button id="btn-settings2" type="button">[ SETTINGS ]</button><button id="btn-touch-toggle2" type="button">[ TOUCH CONTROLS: OFF ]</button><button id="btn-fullscreen" type="button">[ FULLSCREEN ]</button><button id="btn-touch-layout" type="button">[ EDIT TOUCH LAYOUT ]</button><button id="btn-unstuck" type="button">[ UNSTUCK ]</button><button id="btn-time-toggle2" type="button">[ TIME: NIGHT ]</button><button id="btn-quality2" type="button">[ GRAPHICS: AUTO ]</button><button id="btn-stats2" type="button">[ STATS ]</button><button id="btn-fps2" type="button">[ FPS: OFF ]</button><button id="btn-sound-test2" type="button">[ SOUND TEST ]</button><label class="vol">VOLUME <input id="snd-vol2" type="range" min="0" max="100" value="90" aria-label="Volume"></label></div>
+      <div class="menu-actions"><button id="btn-career" type="button">[ CAREER &amp; CHALLENGES — L ]</button><button id="btn-cheats" type="button">[ CHEATS — ` ]</button><button id="btn-photo" type="button">[ PHOTO MODE — C ]</button><button id="btn-settings2" type="button">[ SETTINGS ]</button><button id="btn-touch-toggle2" type="button">[ TOUCH CONTROLS: OFF ]</button><button id="btn-fullscreen" type="button">[ FULLSCREEN ]</button><button id="btn-touch-layout" type="button">[ EDIT TOUCH LAYOUT ]</button><button id="btn-unstuck" type="button">[ UNSTUCK ]</button><button id="btn-time-toggle2" type="button">[ TIME: AUTO ]</button><button id="btn-quality2" type="button">[ GRAPHICS: ULTRA ]</button><button id="btn-stats2" type="button">[ STATS ]</button><button id="btn-fps2" type="button">[ FPS: OFF ]</button><button id="btn-sound-test2" type="button">[ SOUND TEST ]</button><label class="vol">VOLUME <input id="snd-vol2" type="range" min="0" max="100" value="90" aria-label="Volume"></label></div>
       <div class="legend" id="controls-legend"></div>
       <button id="btn-resume" type="button" style="margin-top:18px;width:100%;font-family:var(--mono);font-size:15px;letter-spacing:.12em;padding:12px;color:var(--cyan);background:rgba(0,245,255,.08);border:1px solid var(--cyan);border-radius:4px;cursor:pointer">[ RESUME — ESC ]</button>
     </div>
   </div>
+
+  <button id="fs-btn" type="button" aria-label="Full screen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/></svg><span>FULL SCREEN</span></button>
+  <div id="rotate-nudge" class="sheet" role="dialog" aria-modal="true" aria-labelledby="rn-title" hidden><div>
+    <div class="rn-phone" aria-hidden="true"></div>
+    <b id="rn-title">TURN YOUR PHONE SIDEWAYS</b>
+    <p>The game plays best in landscape.</p>
+    <button id="rn-full" type="button">[ FULL SCREEN + ROTATE ]</button>
+    <button id="rn-portrait" type="button">[ PLAY IN PORTRAIT ]</button>
+    <small>Phone not turning? Switch off its rotation lock.</small>
+  </div></div>
+  <div id="fs-help" class="sheet" role="dialog" aria-modal="true" aria-labelledby="fsh-title" hidden><div>
+    <b id="fsh-title">PLAY FULL SCREEN</b>
+    <p>This browser can't make a page full screen. You can do it this way:</p>
+    <ol><li>Tap the Share button (the square with an arrow)</li><li>Choose "Add to Home Screen"</li><li>Open the game from its new icon</li></ol>
+    <small>The icon version may keep its own save, separate from the browser's.</small>
+    <button id="fs-help-ok" type="button">[ GOT IT ]</button>
+  </div></div>
 
   <div id="map-overlay" class="overlay" hidden>
     <canvas id="fullMapCanvas" width="680" height="680"></canvas>
@@ -2554,39 +2607,59 @@ function initSoundUI(game) {
   for (const el of sl) { el.value = Math.round(snd.vol * 100); el.addEventListener('input', () => { const v = el.value / 100; snd.setVolume(v); for (const o of sl) o.value = el.value; }); }
 }
 /* ---------------------------- TIME OF DAY ---------------------------- */
-// Modes: NIGHT (the original look), DAY, AUTO (a full day/night cycle). Switching plays a quick time-lapse through
+// Modes: AUTO (night and day take turns), NIGHT (the original look), DAY. Switching plays a quick time-lapse through
 // sunrise / sunset. Everything the renderer needs is derived from the clock in env().
-const TOD_KEY = 'neon_tod';
-const TOD_DAY_HOUR = 14.5, TOD_NIGHT_HOUR = 0, TOD_AUTO_START = 7.2, TOD_AUTO_LEN = 600;   // seconds per full day in AUTO
-const TOD_MODES = ['night', 'day', 'auto'];
+const TOD_KEY = 'neon_time';
+const TOD_DAY_HOUR = 14.5, TOD_NIGHT_HOUR = 0;
+const TOD_MODES = ['auto', 'night', 'day'];
+// AUTO: 2 min of night, a 1 min sunrise, 2 min of day, a 1 min sunset, and round again (seconds)
+const TOD_HOLD = 120, TOD_SHIFT = 60, TOD_LOOP = 2 * (TOD_HOLD + TOD_SHIFT);
+// [share of the minute, hour]: most of each minute goes on the hours where the light actually changes
+const TOD_DAWN = [[0, 0], [0.1, 4.5], [0.65, 8.5], [1, TOD_DAY_HOUR]];
+const TOD_DUSK = [[0, TOD_DAY_HOUR], [0.2, 15.5], [0.92, 19.5], [1, 24]];
+function todAlong(keys, k) {
+  let i = 1; while (i < keys.length - 1 && k > keys[i][0]) i++;
+  const a = keys[i - 1], b = keys[i];
+  return a[1] + (b[1] - a[1]) * Math.min(1, Math.max(0, (k - a[0]) / (b[0] - a[0])));
+}
+// the hour that lights the city s seconds into the AUTO loop: during the holds it is exactly the NIGHT or DAY setting
+function todAuto(s) {
+  if (s < TOD_HOLD) return TOD_NIGHT_HOUR;
+  if ((s -= TOD_HOLD) < TOD_SHIFT) return todAlong(TOD_DAWN, s / TOD_SHIFT);
+  if ((s -= TOD_SHIFT) < TOD_HOLD) return TOD_DAY_HOUR;
+  return todAlong(TOD_DUSK, (s - TOD_HOLD) / TOD_SHIFT) % 24;
+}
+// the time shown on the HUD keeps ticking through the holds (night 22-04, sunrise 04-09, day 09-17, sunset 17-22)
+const TOD_FACE = [[0, 22], [TOD_HOLD, 28], [TOD_HOLD + TOD_SHIFT, 33], [2 * TOD_HOLD + TOD_SHIFT, 41], [TOD_LOOP, 46]];
 const mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 class TimeOfDay {
   constructor() {
-    this.mode = 'night'; this.tween = false; this.target = 0;
+    this.mode = 'auto'; this.tween = false; this.target = 0; this.a = 0;   // a = seconds into the AUTO loop (it opens on night)
     try { const m = localStorage.getItem(TOD_KEY); if (TOD_MODES.indexOf(m) >= 0) this.mode = m; } catch (e) { /* private mode */ }
-    this.t = this.mode === 'day' ? TOD_DAY_HOUR : (this.mode === 'auto' ? TOD_AUTO_START : TOD_NIGHT_HOUR);
+    this.t = this.mode === 'day' ? TOD_DAY_HOUR : TOD_NIGHT_HOUR;
     this.compute();
   }
   setMode(m, save) {
     if (TOD_MODES.indexOf(m) < 0) return;
     this.mode = m;
-    if (m === 'day') { this.target = TOD_DAY_HOUR; this.tween = true; }
-    else if (m === 'night') { this.target = TOD_NIGHT_HOUR; this.tween = true; }
-    else this.tween = false;
+    if (m === 'auto') this.a = this.day > 0.5 ? TOD_HOLD + TOD_SHIFT : 0;   // carry on from whatever is on screen
+    this.target = m === 'day' ? TOD_DAY_HOUR : (m === 'night' ? TOD_NIGHT_HOUR : todAuto(this.a));
+    this.tween = true;
     if (save !== false) { try { localStorage.setItem(TOD_KEY, m); } catch (e) { /* ok */ } }
   }
   cycle() { this.setMode(TOD_MODES[(TOD_MODES.indexOf(this.mode) + 1) % 3]); return this.mode; }
   get label() { return this.mode === 'night' ? 'NIGHT' : (this.mode === 'day' ? 'DAY' : 'AUTO'); }
-  get clock() { const h = Math.floor(this.t) % 24, m = Math.floor((this.t - Math.floor(this.t)) * 60); return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'); }
+  get clock() { const x = this.mode === 'auto' && !this.tween ? todAlong(TOD_FACE, this.a) % 24 : this.t, h = Math.floor(x) % 24, m = Math.floor((x - Math.floor(x)) * 60); return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'); }
   // dt = simulation frame time; raw = real elapsed time (the time-lapse uses it so it takes ~2 s even on a slow device)
   update(dt, paused, raw) {
+    const td = raw === undefined ? dt : Math.min(raw, 0.3);
     if (this.tween) {                                   // time-lapse forward to the target hour (sunrise / sunset on the way)
-      const d = ((this.target - this.t) % 24 + 24) % 24, td = raw === undefined ? dt : Math.min(raw, 0.3);
+      const d = ((this.target - this.t) % 24 + 24) % 24;
       if (d < 0.02) { this.t = this.target % 24; this.tween = false; }
       else this.t = (this.t + Math.min(d, 7.5 * td)) % 24;
-    } else if (this.mode === 'auto' && !paused) this.t = (this.t + dt * 24 / TOD_AUTO_LEN) % 24;
+    } else if (this.mode === 'auto' && !paused) { this.a = (this.a + td) % TOD_LOOP; this.t = todAuto(this.a); }
     this.compute();
   }
   compute() {
@@ -2793,18 +2866,6 @@ class TouchControls {
       tb.after(b); this.moveBtns.push(b);
     }
     this.moveLabels();
-    const fs = document.getElementById('btn-fullscreen');
-    if (fs) {
-      const el = document.documentElement;
-      if (!(el.requestFullscreen || el.webkitRequestFullscreen)) fs.hidden = true;
-      else fs.addEventListener('click', () => {
-        try {
-          const inFs = document.fullscreenElement || document.webkitFullscreenElement;
-          if (inFs) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-          else { const p = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (p && p.then) p.then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (x) { /* ok */ } }).catch(() => {}); }
-        } catch (e) { /* unsupported */ }
-      });
-    }
     const us = document.getElementById('btn-unstuck');
     if (us) us.addEventListener('click', () => { if (this.g.state === 'playing') { this.g.toggleControls(false); this.g.unstuckPlayer(); } });
     this.tlLegend = document.getElementById('touch-legend');
@@ -3229,6 +3290,90 @@ class TouchControls {
     this.root.classList.remove('editing', 'dragging'); this.edit.hidden = true; this.editBar.hidden = true; this.editBar.style.top = '';
     for (const id in this.items) this.items[id].classList.remove('tc-ed-bad');
     this.saveLayout(); this.layoutDirty = true;
+  }
+}
+
+/* ---------------------------- SCREEN: full-screen button, landscape prompt for phones ---------------------------- */
+const PORTRAIT_OK_KEY = 'neon_portrait_ok';
+const FS_ICON = { enter: 'M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5', exit: 'M8 3v5H3M21 8h-5V3M16 21v-5h5M3 16h5v5' };
+class ScreenMode {
+  constructor(g) {
+    const $ = (id) => document.getElementById(id), n = window.navigator || {}, el = document.documentElement;
+    const mm = (q) => !!(window.matchMedia && matchMedia(q).matches);
+    this.g = g; this.el = el; this.placedAt = 0;
+    this.phone = mm('(pointer: coarse)') && Math.min(screen.width, screen.height) < 600;     // tablets are big enough either way
+    this.ios = /iPhone|iPad|iPod/.test(n.userAgent || '') || (/Mac/.test(n.platform || '') && n.maxTouchPoints > 1);
+    this.installed = n.standalone === true || mm('(display-mode: standalone)') || mm('(display-mode: fullscreen)');   // opened from a home-screen icon
+    this.request = el.requestFullscreen || el.webkitRequestFullscreen;
+    this.can = !!this.request && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+    this.offer = !this.installed && (this.can || this.ios);     // iPhone browsers cannot do it: they get the home-screen steps
+    this.portraitOk = false; try { this.portraitOk = localStorage.getItem(PORTRAIT_OK_KEY) === '1'; } catch (e) { /* private mode */ }
+    this.btn = $('fs-btn'); this.menuBtn = $('btn-fullscreen'); this.nudge = $('rotate-nudge'); this.help = $('fs-help');
+    for (const b of [this.btn, this.menuBtn]) {
+      if (!b) continue;
+      b.addEventListener('pointerdown', (e) => e.preventDefault());        // never take keyboard focus: SPACE must stay the handbrake
+      b.addEventListener('click', () => { this.toggle(); b.blur(); });
+    }
+    if (this.menuBtn) this.menuBtn.hidden = !this.offer;
+    document.body.classList.toggle('has-fs', this.offer);
+    $('fs-help-ok').addEventListener('click', () => { this.help.hidden = true; });
+    $('rn-full').hidden = !(this.can && !this.ios && screen.orientation && screen.orientation.lock);
+    $('rn-full').addEventListener('click', () => this.enter());
+    $('rn-portrait').addEventListener('click', () => this.allowPortrait());
+    // Android phones: starting the game goes full screen and sideways by itself
+    for (const id of ['btn-deploy', 'btn-newgame']) $(id).addEventListener('click', () => {
+      const wantsUpright = this.portraitOk && window.innerHeight > window.innerWidth;
+      if (this.phone && this.can && !this.ios && !this.installed && !wantsUpright && !this.inFull) this.enter();
+    });
+    const later = () => setTimeout(() => this.sync(), 150);
+    window.addEventListener('resize', () => this.sync());
+    window.addEventListener('orientationchange', later);
+    for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { this.label(); later(); });
+    this.label(); this.sync();
+  }
+  get inFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  enter() {
+    const turn = () => { if (this.phone && !this.portraitOk) { try { const l = screen.orientation.lock('landscape'); if (l) l.catch(() => {}); } catch (e) { /* not supported */ } } };
+    try { const p = this.request.call(this.el, { navigationUI: 'hide' }); if (p && p.then) p.then(turn, () => {}); else turn(); } catch (e) { /* refused */ }
+  }
+  toggle() {
+    if (!this.can) { this.help.hidden = false; return; }
+    if (!this.inFull) { this.enter(); return; }
+    try { const p = (document.exitFullscreen || document.webkitExitFullscreen).call(document); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ok */ }
+  }
+  label() {
+    const on = this.inFull, text = on ? 'EXIT FULL SCREEN' : 'FULL SCREEN';
+    this.btn.querySelector('path').setAttribute('d', on ? FS_ICON.exit : FS_ICON.enter);
+    this.btn.querySelector('span').textContent = text; this.btn.title = text; this.btn.setAttribute('aria-label', text);
+    if (this.menuBtn) this.menuBtn.textContent = '[ ' + text + ' ]';
+  }
+  allowPortrait() {
+    this.portraitOk = true; try { localStorage.setItem(PORTRAIT_OK_KEY, '1'); } catch (e) { /* ok */ }
+    const resume = this.pausedByMe; this.sync();
+    if (resume) this.g.toggleControls(false);
+  }
+  sync() {
+    const want = this.phone && !this.portraitOk && window.innerHeight > window.innerWidth;
+    if (want === !this.nudge.hidden) return;
+    this.nudge.hidden = !want; this.pausedByMe = false;
+    const g = this.g;                     // the city must not carry on behind the message
+    if (want && g.state === 'playing' && !g.frozen) { g.toggleControls(true); this.pausedByMe = true; }
+  }
+  // where the corner button sits: bottom right on the menus, under the radar while playing
+  update(g) {
+    if (!this.offer) return;
+    const playing = g.state === 'playing' && !g.frozen;
+    const show = playing || (!g.panel && document.getElementById('stats-panel').hidden && (g.state === 'attract' || g.controlsOpen));
+    if (this.btn.hidden === show) this.btn.hidden = !show;
+    if (this.btn.classList.contains('in-game') !== playing) { this.btn.classList.toggle('in-game', playing); this.btn.style.top = this.btn.style.right = ''; this.placedAt = 0; }
+    const now = performance.now();
+    if (!playing || now - this.placedAt < 300) return;
+    this.placedAt = now;
+    const w = document.getElementById('hud-weather').getBoundingClientRect();
+    if (!w.width) return;
+    const tall = window.innerHeight > window.innerWidth;      // upright: below the weather label; otherwise beside it
+    this.btn.style.top = Math.round(tall ? w.bottom + 8 : w.top) + 'px';
+    this.btn.style.right = Math.round(window.innerWidth - (tall ? w.right : w.left - 8)) + 'px';
   }
 }
 
@@ -8850,7 +8995,8 @@ class Renderer {
   }
 }
 /* ---------------------------- SYSTEMS: SAVE / QUALITY / GAMEPAD / SHARDS / STATS / TIPS ---------------------------- */
-const SAVE_KEY = 'neon_save_v1', QUALITY_KEY = 'neon_quality', FPS_KEY = 'neon_fps';
+const SAVE_KEY = 'neon_save_v1', QUALITY_KEY = 'neon_gfx', FPS_KEY = 'neon_fps';
+const ULTRA_TRY_KEY = 'neon_ultra_try', ULTRA_FAIL_KEY = 'neon_ultra_fail';
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode / quota */ } }
 function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { /* ok */ } }
@@ -8866,7 +9012,7 @@ const QUALITY_LEVELS = [
   { name: 'LOW', maxDpr: 1, scale: 0.8, msaa: 0, refl: false, dist: 1700, shadows: false },
   { name: 'LOW', maxDpr: 1, scale: 0.65, msaa: 0, refl: false, dist: 1500, shadows: false }
 ];
-// Above the ladder, only ever by choice (AUTO never picks it): the screen's full resolution, true sun
+// Above the ladder, and the default (AUTO never picks it): the screen's full resolution, true sun
 // shadows and more detail further away
 const ULTRA_QUALITY = { name: 'ULTRA', ultra: true, maxDpr: 3, minDpr: 2, maxPixels: 8e6, scale: 1, msaa: 4, refl: true,
   dist: 3200, mirrorDist: 2600, fogK: 0.85, lifeFar: 1900, actorDetail: 1.8, shadows: true, sunMap: 3072 };
@@ -8876,7 +9022,22 @@ const ULTRA_STEPS = [{}, { res: 0.86 }, { res: 0.74 }, { res: 0.6, msaa: 2, sunM
 const QUALITY_MODES = ['auto', 'low', 'medium', 'high', 'ultra'], QUALITY_PRESET = { high: 0, medium: 2, low: 4, ultra: 0 };
 class QualityManager {
   constructor(renderer) {
-    this.r = renderer; this.mode = lsGet(QUALITY_KEY); if (QUALITY_MODES.indexOf(this.mode) < 0) this.mode = 'high';   // full quality unless you choose otherwise
+    this.r = renderer; this.mode = lsGet(QUALITY_KEY);
+    if (QUALITY_MODES.indexOf(this.mode) < 0) {                        // ULTRA unless you choose otherwise
+      const old = lsGet('neon_quality');                               // an earlier choice still counts, except HIGH: that was just the default
+      this.mode = QUALITY_MODES.indexOf(old) >= 0 && old !== 'high' ? old : 'ultra';
+    }
+    // a phone can close the whole page if ULTRA needs too much memory: if the last start never got going, use HIGH
+    // this time, and keep HIGH if it happens again
+    if (this.mode === 'ultra' && lsGet(ULTRA_TRY_KEY)) {
+      this.mode = 'high'; this.recovered = true;
+      if (lsGet(ULTRA_FAIL_KEY)) lsSet(QUALITY_KEY, 'high'); else lsSet(ULTRA_FAIL_KEY, '1');
+    }
+    lsDel(ULTRA_TRY_KEY); this.proven = 0;
+    if (this.mode === 'ultra') lsSet(ULTRA_TRY_KEY, '1');
+    // leaving or hiding the page normally is not a crash
+    window.addEventListener('pagehide', () => lsDel(ULTRA_TRY_KEY));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) lsDel(ULTRA_TRY_KEY); });
     const coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
     this.level = this.mode === 'auto' ? (coarse ? 2 : 0) : QUALITY_PRESET[this.mode];
     this.best = 0; this.acc = 0; this.frames = 0; this.good = 0; this.fps = 60; this.showFps = lsGet(FPS_KEY) === '1';
@@ -8926,6 +9087,7 @@ class QualityManager {
     const ultra = this.mode === 'ultra';
     if (!active || !(raw > 0) || (raw > 0.5 && !ultra)) { this.acc = 0; this.frames = 0; this.slow = 0; return; }
     const T = target || 60;
+    if (ultra && this.proven < 20 && (this.proven += Math.min(raw, 0.5)) >= 20) { lsDel(ULTRA_TRY_KEY); lsDel(ULTRA_FAIL_KEY); }   // it runs here
     this.acc += Math.min(raw, 0.5); this.frames++;                    // ULTRA must notice even very slow frames
     if (this.acc < (ultra ? 1.5 : 2.5)) return;
     this.fps = this.frames / this.acc; this.acc = 0; this.frames = 0;
@@ -9060,7 +9222,7 @@ const TIPS = [
   { id: 'wanted', when: (g) => g.police.wantedLevel > 0, text: { key: 'Cops are on you: break line of sight and stay hidden until the stars fade. A Chop-Shop resprays the heat away.', touch: 'Cops are on you: break line of sight and stay hidden until the stars fade. A Chop-Shop resprays the heat away.', pad: 'Cops are on you: break line of sight and stay hidden until the stars fade. A Chop-Shop resprays the heat away.' } },
   { id: 'shard', when: (g) => g.shards.nearestDist(g.player.pos.x, g.player.pos.y) < 420, text: { key: 'A purple data shard is close — 30 are hidden around the city, $250 each.', touch: 'A purple data shard is close — 30 are hidden around the city, $250 each.', pad: 'A purple data shard is close — 30 are hidden around the city, $250 each.' } },
   { id: 'map', when: (g, t) => t > 75, text: { key: 'M opens the tactical map: see the story so far, or click the map to drop a GPS pin.', touch: 'MAP opens the tactical map: see the story so far, or tap the map to drop a GPS pin.', pad: 'D-pad up opens the map.' } },
-  { id: 'time', when: (g, t) => t > 200, text: { key: 'Press N to switch between night, day and a full day/night cycle.', touch: 'TIME switches between night, day and a full day/night cycle.', pad: 'Right-stick click switches night / day / auto.' } }
+  { id: 'time', when: (g, t) => t > 200, text: { key: 'Press N to switch between night, day and AUTO, where they take turns.', touch: 'TIME switches between night, day and AUTO, where they take turns.', pad: 'Right-stick click switches night / day / auto.' } }
 ];
 class Tips {
   constructor() { this.seen = {}; this.t = 0; this.acc = 0; this.cool = 0; }
@@ -11684,6 +11846,7 @@ class Game {
     this.renderer.resize();
     Input.init(this.canvas);
     this.touch = new TouchControls(this);
+    this.screenMode = new ScreenMode(this);
     initSoundUI(this);
     this.quality = new QualityManager(this.renderer); this.pad = new PadInput(this); this.stats = new Stats(); this.tips = new Tips();
     this.shards = new Shards(this); this.save = new SaveGame(this); this.street = new Street(this); this.mlook = new MouseLook(this); this.cheats = new Cheats(this); this.birds = new Pigeons();
@@ -11723,6 +11886,7 @@ class Game {
     this.startGame();
     if (s) { this.save.apply(s); this.toast('WELCOME BACK — ' + this.missions.done.size + '/' + CONTRACTS.length + ' JOBS · $' + this.player.cash.toLocaleString()); }
     else this.save.write();
+    if (this.quality.recovered) { this.quality.recovered = false; this.toast('THE PAGE STOPPED ON ULTRA LAST TIME — USING HIGH'); }
   }
   refreshTitle() {
     const dep = document.getElementById('btn-deploy'), ng = document.getElementById('btn-newgame'), s = this.save && this.save.read(), lab = this.tod.label;
@@ -11775,7 +11939,7 @@ class Game {
     const m = this.tod.cycle();
     if (m === 'day') { this.weather.idx = 0; this.weather.timer = 120; }          // sunny to start with
     else if (m === 'night') { this.weather.idx = 1; this.weather.timer = 90; }    // the signature neon drizzle
-    this.toast('TIME OF DAY: ' + this.tod.label + (m === 'auto' ? ' — A FULL DAY PASSES IN 10 MIN' : ''));
+    this.toast('TIME OF DAY: ' + this.tod.label + (m === 'auto' ? ' — NIGHT AND DAY TAKE TURNS' : ''));
     this.sound.click(m === 'day' ? 1300 : (m === 'night' ? 700 : 1000));
     this.updateTimeUI(true);
   }
@@ -12421,6 +12585,7 @@ class Game {
     this.street.ui(dt);
     this.mlook.update();
     this.touch.update(this, dt);
+    this.screenMode.update(this);
     this.updateTimeUI();
     // (edge-triggered input is discarded after the first simulation step that saw it)
   }

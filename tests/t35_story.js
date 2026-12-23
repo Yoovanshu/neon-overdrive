@@ -2,7 +2,7 @@
 const { chromium } = require('playwright'); const path = require('path');
 let pass = 0, fail = 0; const ok = (n, c, x) => { if (c) pass++; else fail++; console.log((c ? '  ok   ' : '  FAIL ') + n + (x !== undefined ? '  ' + JSON.stringify(x) : '')); };
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 900, height: 600 } });
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 900, height: 600 } }); await p.addInitScript(() => { try { for (const [k, v] of [['neon_gfx', 'high'], ['neon_portrait_ok', '1']]) if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (e) { /* no storage */ } }); /* keep software-rendered tests light */
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.addInitScript(() => { window.requestAnimationFrame = () => 0; let sd = 5; Math.random = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }; });
   await p.goto('file://' + path.resolve(process.argv[2] || require('path').join(__dirname, '..', 'index.html'))); await p.waitForFunction(() => window.GAME, null, { timeout: 90000 });

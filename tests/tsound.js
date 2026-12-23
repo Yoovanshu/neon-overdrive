@@ -7,7 +7,7 @@ const SCEN = {
   smg_burst: [1.6, s => { for (let i = 0; i < 6; i++) s.at = ((o) => () => 0)(0), s._w = i * 0.085, s.gunfire('smg'); }],
 };
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 400, height: 300 } });
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 400, height: 300 } }); await p.addInitScript(() => { try { for (const [k, v] of [['neon_gfx', 'high'], ['neon_portrait_ok', '1']]) if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (e) { /* no storage */ } }); /* keep software-rendered tests light */
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto(require('url').pathToFileURL(require('path').join(__dirname, '..', 'index.html')).href); await p.waitForFunction(() => window.GAME, null, { timeout: 60000 });
   const names = await p.evaluate(() => 'pistol smg rifle explosion explosion_far emp emp_blast thunder crash_small crash_big land door footsteps honk dash swing click cash mission_start mission_complete mission_fail checkpoint wanted wanted_lost wasted heal bark tire_burst eng_sedan eng_muscle eng_supercar eng_diesel eng_tank eng_scooter eng_sportbike eng_chopper radio0 radio1 radio2 beds siren heli'.split(' '));

@@ -5,7 +5,7 @@ const URL = 'file://' + path.resolve(process.argv[2] || require('path').join(__d
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (cond) pass++; else fail++; console.log(cond ? '  PASS' : '  FAIL', name, extra !== undefined ? JSON.stringify(extra) : ''); };
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 960, height: 600 } });
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 960, height: 600 } }); await p.addInitScript(() => { try { for (const [k, v] of [['neon_gfx', 'high'], ['neon_portrait_ok', '1']]) if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (e) { /* no storage */ } }); /* keep software-rendered tests light */
   const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !/ReadPixels/.test(m.text())) errs.push(m.text()); });
   await p.addInitScript(() => { window.requestAnimationFrame = () => 0; let sd = 3; Math.random = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; }; });
   await p.goto(URL); await p.waitForFunction(() => window.GAME, null, { timeout: 90000 });

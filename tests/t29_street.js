@@ -2,13 +2,14 @@
 // underglow, valet ride, save/load, achievements, dailies, photo mode, settings, takedowns, heat escapes, touch labels.
 // run: node t29_street.js [path/to/index.html]
 const { chromium } = require('playwright');
+const served = require('./served');
 const URL = process.argv[2] || require('url').pathToFileURL(require('path').join(__dirname, '..', 'index.html')).href;
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS', name, extra !== undefined ? JSON.stringify(extra) : ''); } else { fail++; console.log('  FAIL', name, extra !== undefined ? JSON.stringify(extra) : ''); } };
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1180, height: 800 }, deviceScaleFactor: 1 });
-  const p = await ctx.newPage();
+  const p = await ctx.newPage(); await p.addInitScript(() => { try { for (const [k, v] of [['neon_gfx', 'high'], ['neon_portrait_ok', '1']]) if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (e) { /* no storage */ } }); /* keep software-rendered tests light */
   const errs = []; p.on('pageerror', e => errs.push('PAGEERROR ' + e.message + ' @ ' + (e.stack || '').split('\n').slice(1, 3).join(' '))); p.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 240)); });
   const ev = (f, a) => p.evaluate(f, a);
   const boot = async () => { await p.waitForFunction(() => window.GAME, null, { timeout: 60000 }); await p.waitForTimeout(300); };
@@ -24,7 +25,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS', na
     return v.id;
   }, o);
 
-  await p.goto(URL); await boot();
+  await p.goto(await served(p, URL)); await boot();
   await ev(() => { localStorage.clear(); });
   await p.reload(); await boot();
   await ev(() => GAME.startFromTitle()); await quiet();

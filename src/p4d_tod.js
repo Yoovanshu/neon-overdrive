@@ -1,37 +1,57 @@
 /* ---------------------------- TIME OF DAY ---------------------------- */
-// Modes: NIGHT (the original look), DAY, AUTO (a full day/night cycle). Switching plays a quick time-lapse through
+// Modes: AUTO (night and day take turns), NIGHT (the original look), DAY. Switching plays a quick time-lapse through
 // sunrise / sunset. Everything the renderer needs is derived from the clock in env().
-const TOD_KEY = 'neon_tod';
-const TOD_DAY_HOUR = 14.5, TOD_NIGHT_HOUR = 0, TOD_AUTO_START = 7.2, TOD_AUTO_LEN = 600;   // seconds per full day in AUTO
-const TOD_MODES = ['night', 'day', 'auto'];
+const TOD_KEY = 'neon_time';
+const TOD_DAY_HOUR = 14.5, TOD_NIGHT_HOUR = 0;
+const TOD_MODES = ['auto', 'night', 'day'];
+// AUTO: 2 min of night, a 1 min sunrise, 2 min of day, a 1 min sunset, and round again (seconds)
+const TOD_HOLD = 120, TOD_SHIFT = 60, TOD_LOOP = 2 * (TOD_HOLD + TOD_SHIFT);
+// [share of the minute, hour]: most of each minute goes on the hours where the light actually changes
+const TOD_DAWN = [[0, 0], [0.1, 4.5], [0.65, 8.5], [1, TOD_DAY_HOUR]];
+const TOD_DUSK = [[0, TOD_DAY_HOUR], [0.2, 15.5], [0.92, 19.5], [1, 24]];
+function todAlong(keys, k) {
+  let i = 1; while (i < keys.length - 1 && k > keys[i][0]) i++;
+  const a = keys[i - 1], b = keys[i];
+  return a[1] + (b[1] - a[1]) * Math.min(1, Math.max(0, (k - a[0]) / (b[0] - a[0])));
+}
+// the hour that lights the city s seconds into the AUTO loop: during the holds it is exactly the NIGHT or DAY setting
+function todAuto(s) {
+  if (s < TOD_HOLD) return TOD_NIGHT_HOUR;
+  if ((s -= TOD_HOLD) < TOD_SHIFT) return todAlong(TOD_DAWN, s / TOD_SHIFT);
+  if ((s -= TOD_SHIFT) < TOD_HOLD) return TOD_DAY_HOUR;
+  return todAlong(TOD_DUSK, (s - TOD_HOLD) / TOD_SHIFT) % 24;
+}
+// the time shown on the HUD keeps ticking through the holds (night 22-04, sunrise 04-09, day 09-17, sunset 17-22)
+const TOD_FACE = [[0, 22], [TOD_HOLD, 28], [TOD_HOLD + TOD_SHIFT, 33], [2 * TOD_HOLD + TOD_SHIFT, 41], [TOD_LOOP, 46]];
 const mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 class TimeOfDay {
   constructor() {
-    this.mode = 'night'; this.tween = false; this.target = 0;
+    this.mode = 'auto'; this.tween = false; this.target = 0; this.a = 0;   // a = seconds into the AUTO loop (it opens on night)
     try { const m = localStorage.getItem(TOD_KEY); if (TOD_MODES.indexOf(m) >= 0) this.mode = m; } catch (e) { /* private mode */ }
-    this.t = this.mode === 'day' ? TOD_DAY_HOUR : (this.mode === 'auto' ? TOD_AUTO_START : TOD_NIGHT_HOUR);
+    this.t = this.mode === 'day' ? TOD_DAY_HOUR : TOD_NIGHT_HOUR;
     this.compute();
   }
   setMode(m, save) {
     if (TOD_MODES.indexOf(m) < 0) return;
     this.mode = m;
-    if (m === 'day') { this.target = TOD_DAY_HOUR; this.tween = true; }
-    else if (m === 'night') { this.target = TOD_NIGHT_HOUR; this.tween = true; }
-    else this.tween = false;
+    if (m === 'auto') this.a = this.day > 0.5 ? TOD_HOLD + TOD_SHIFT : 0;   // carry on from whatever is on screen
+    this.target = m === 'day' ? TOD_DAY_HOUR : (m === 'night' ? TOD_NIGHT_HOUR : todAuto(this.a));
+    this.tween = true;
     if (save !== false) { try { localStorage.setItem(TOD_KEY, m); } catch (e) { /* ok */ } }
   }
   cycle() { this.setMode(TOD_MODES[(TOD_MODES.indexOf(this.mode) + 1) % 3]); return this.mode; }
   get label() { return this.mode === 'night' ? 'NIGHT' : (this.mode === 'day' ? 'DAY' : 'AUTO'); }
-  get clock() { const h = Math.floor(this.t) % 24, m = Math.floor((this.t - Math.floor(this.t)) * 60); return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'); }
+  get clock() { const x = this.mode === 'auto' && !this.tween ? todAlong(TOD_FACE, this.a) % 24 : this.t, h = Math.floor(x) % 24, m = Math.floor((x - Math.floor(x)) * 60); return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'); }
   // dt = simulation frame time; raw = real elapsed time (the time-lapse uses it so it takes ~2 s even on a slow device)
   update(dt, paused, raw) {
+    const td = raw === undefined ? dt : Math.min(raw, 0.3);
     if (this.tween) {                                   // time-lapse forward to the target hour (sunrise / sunset on the way)
-      const d = ((this.target - this.t) % 24 + 24) % 24, td = raw === undefined ? dt : Math.min(raw, 0.3);
+      const d = ((this.target - this.t) % 24 + 24) % 24;
       if (d < 0.02) { this.t = this.target % 24; this.tween = false; }
       else this.t = (this.t + Math.min(d, 7.5 * td)) % 24;
-    } else if (this.mode === 'auto' && !paused) this.t = (this.t + dt * 24 / TOD_AUTO_LEN) % 24;
+    } else if (this.mode === 'auto' && !paused) { this.a = (this.a + td) % TOD_LOOP; this.t = todAuto(this.a); }
     this.compute();
   }
   compute() {

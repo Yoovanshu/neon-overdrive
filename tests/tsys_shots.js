@@ -1,6 +1,6 @@
 const { chromium } = require('playwright');
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); await p.addInitScript(() => { try { for (const [k, v] of [['neon_gfx', 'high'], ['neon_portrait_ok', '1']]) if (!localStorage.getItem(k)) localStorage.setItem(k, v); } catch (e) { /* no storage */ } }); /* keep software-rendered tests light */
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto(require('url').pathToFileURL(require('path').join(__dirname, '..', 'index.html')).href); await p.waitForFunction(() => window.GAME);
   await p.evaluate(() => { GAME.quality.setMode('high'); localStorage.setItem('neon_save_v1', JSON.stringify({ v: 1, cash: 48210, owned: [true, true, true, true, false], ammo: [null, null, 120, 3, 0], cur: 2, done: [1, 2, 3, 6, 7, 8, 9, 17], tracked: 4, shards: [0, 4, 9, 12, 20, 25, 29], stats: { time: 5432, distCar: 812000, distFoot: 61000, topKmh: 231, bestDrift: 5120, jacked: 37, copsDown: 22, wrecked: 41, deaths: 6, maxWanted: 5, earned: 61200 }, tips: { start: 1, drive: 1, wanted: 1, shard: 1, map: 1, time: 1 }, pos: { x: 4000, y: 3300 } })); });

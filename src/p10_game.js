@@ -294,6 +294,7 @@ class Game {
     this.renderer.resize();
     Input.init(this.canvas);
     this.touch = new TouchControls(this);
+    this.screenMode = new ScreenMode(this);
     initSoundUI(this);
     this.quality = new QualityManager(this.renderer); this.pad = new PadInput(this); this.stats = new Stats(); this.tips = new Tips();
     this.shards = new Shards(this); this.save = new SaveGame(this); this.street = new Street(this); this.mlook = new MouseLook(this); this.cheats = new Cheats(this); this.birds = new Pigeons();
@@ -333,6 +334,7 @@ class Game {
     this.startGame();
     if (s) { this.save.apply(s); this.toast('WELCOME BACK — ' + this.missions.done.size + '/' + CONTRACTS.length + ' JOBS · $' + this.player.cash.toLocaleString()); }
     else this.save.write();
+    if (this.quality.recovered) { this.quality.recovered = false; this.toast('THE PAGE STOPPED ON ULTRA LAST TIME — USING HIGH'); }
   }
   refreshTitle() {
     const dep = document.getElementById('btn-deploy'), ng = document.getElementById('btn-newgame'), s = this.save && this.save.read(), lab = this.tod.label;
@@ -385,7 +387,7 @@ class Game {
     const m = this.tod.cycle();
     if (m === 'day') { this.weather.idx = 0; this.weather.timer = 120; }          // sunny to start with
     else if (m === 'night') { this.weather.idx = 1; this.weather.timer = 90; }    // the signature neon drizzle
-    this.toast('TIME OF DAY: ' + this.tod.label + (m === 'auto' ? ' — A FULL DAY PASSES IN 10 MIN' : ''));
+    this.toast('TIME OF DAY: ' + this.tod.label + (m === 'auto' ? ' — NIGHT AND DAY TAKE TURNS' : ''));
     this.sound.click(m === 'day' ? 1300 : (m === 'night' ? 700 : 1000));
     this.updateTimeUI(true);
   }
@@ -1031,6 +1033,7 @@ class Game {
     this.street.ui(dt);
     this.mlook.update();
     this.touch.update(this, dt);
+    this.screenMode.update(this);
     this.updateTimeUI();
     // (edge-triggered input is discarded after the first simulation step that saw it)
   }
