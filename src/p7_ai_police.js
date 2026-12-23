@@ -15,16 +15,19 @@ const AI = {
     }
     if (v.speed < 22 && ts > 110 && v.disabled <= 0 && !opts.noStuck) {
       ai.stuck = (ai.stuck || 0) + dt;
-      if (ai.stuck > 1.4) { ai.stuck = 0; ai.rev = 0.95; ai.revSteer = Math.random() < 0.5 ? 1 : -1; ai.stuckCount = (ai.stuckCount || 0) + 1; }
+      if (ai.stuck > 1.4) { ai.stuck = 0; ai.rev = v.spec.bike ? 0.35 : 0.95; ai.revSteer = Math.random() < 0.5 ? 1 : -1; ai.stuckCount = (ai.stuckCount || 0) + 1; }
     } else ai.stuck = Math.max(0, (ai.stuck || 0) - dt);
     const desired = Math.atan2(ty - v.y, tx - v.x);
     const diff = angleDiff(v.angle, desired);
     const sp = v.speed;
-    if (Math.abs(diff) > 2.1 && sp < 180 && !opts.noReverse && Math.hypot(tx - v.x, ty - v.y) < 260) {
+    // target just behind: back up, but never for long (and two-wheelers turn round forwards)
+    if (Math.abs(diff) > 2.1 && sp < 180 && !opts.noReverse && !v.spec.bike && (ai.backT || 0) < 1.2 && Math.hypot(tx - v.x, ty - v.y) < 260) {
+      ai.backT = (ai.backT || 0) + dt;
       v.wantReverse = true; v.throttle = 0; v.brake = 1; v.handbrake = false;
       v.steer = clamp(-angleDiff(v.angle + Math.PI, desired) * 2.4, -1, 1);
       return;
     }
+    ai.backT = Math.max(0, (ai.backT || 0) - dt * 0.5);
     v.steer += (clamp(diff * (opts.gain || 2.6), -1, 1) - v.steer) * Math.min(1, dt * 10);
     let target = ts;
     if (!opts.noTurnSlow) target *= 1 - 0.55 * Math.min(1, Math.abs(diff) / 1.3);
@@ -39,16 +42,17 @@ const AI = {
   obstacleAhead(v, g, range) {
     const fx = Math.cos(v.angle), fy = Math.sin(v.angle);
     let best = Infinity;
-    const test = (ox, oy, half) => {
+    this.blocker = null;
+    const test = (ox, oy, half, o) => {
       const dx = ox - v.x, dy = oy - v.y;
       if (dx > range || dx < -range || dy > range || dy < -range) return;
       const fwdD = dx * fx + dy * fy;
       if (fwdD < 4 || fwdD > range) return;
       const lat = Math.abs(-dx * fy + dy * fx);
-      if (lat < v.spec.length * 0.5 + half + 10) best = Math.min(best, fwdD - v.spec.width * 0.5);
+      if (lat < v.spec.length * 0.5 + half + 10 && fwdD - v.spec.width * 0.5 < best) { best = fwdD - v.spec.width * 0.5; this.blocker = o || null; }
     };
-    for (const o of g.vehicles) { if (o !== v && o.airTimer <= 0) test(o.x, o.y, o.spec.length * 0.5); }
-    if (!g.player.inVehicle) test(g.player.x, g.player.y, 11);
+    for (const o of g.vehicles) { if (o !== v && o.airTimer <= 0) test(o.x, o.y, o.spec.length * 0.5, o); }
+    if (!g.player.inVehicle) test(g.player.x, g.player.y, 11, g.player);
     for (const p of g.peds) if (!p.dead) test(p.x, p.y, 6);
     return best;
   },
@@ -93,6 +97,13 @@ const AI = {
     const A = nodes[ai.from], B = nodes[ai.to];
     const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1;
     const ux = dx / len, uy = dy / len, rx = -uy, ry = ux;
+    const facing = Math.cos(v.angle) * ux + Math.sin(v.angle) * uy;
+    if (facing > 0.5) ai.uturn = false;                                // (a dead end turns round on purpose)
+    else if (facing < -0.5 && !ai.uturn && depth < 2 && v.speed < 160) {
+      // knocked round to face the oncoming way: drive on in that direction instead of reversing down the road
+      const f = ai.from; ai.from = ai.to; ai.to = f; ai.pre = undefined;
+      return this.lane(v, dt, g, depth + 1);
+    }
     const t = (v.x - A.x) * ux + (v.y - A.y) * uy;
     const hw = A.type === 'hwy' && B.type === 'hwy';
     const lane = ai.lane !== undefined ? ai.lane : (hw ? 45 : LANE_OFFSET);
@@ -101,11 +112,14 @@ const AI = {
     if (len - t < 95 && depth < 2) {
       const nxt = ai.pre !== undefined ? ai.pre : this.nextNode(v, g, B, ai.from, v.aiMode);
       ai.pre = undefined;
+      ai.uturn = nxt === ai.from;
       ai.from = ai.to; ai.to = nxt;
       return this.lane(v, dt, g, depth + 1);
     }
     const tt = Math.min(Math.max(t, 0) + (ai.look || 130), len);
-    const tx = A.x + ux * tt + rx * lane, ty = A.y + uy * tt + ry * lane;
+    ai.squeeze = Math.max(0, (ai.squeeze || 0) - dt);
+    const side = ai.squeeze > 0 ? lane + 46 : lane;                  // edging round something that won't move
+    const tx = A.x + ux * tt + rx * side, ty = A.y + uy * tt + ry * side;
     let ts = ai.cruise * (v.panic > 0 ? 1.5 : 1);
     const remain = len - t;
     if (ai.pre !== undefined && remain < 450) {
@@ -118,9 +132,17 @@ const AI = {
       // (the stop point is short of where the driver moves on to the next road, so a red really holds them)
       if (!g.world.trafficAxisGreen(vertical, g.time) && (remain > 190 || v.speed < this.reach(v, remain - 100, 0) * 1.25)) ts = Math.min(ts, this.reach(v, remain - 124, 0));
     }
-    if (!ai.noAvoid) {
+    if (ai.squeeze > 0) ts = Math.min(ts, 90);
+    else if (!ai.noAvoid) {
       const d = this.obstacleAhead(v, g, 80 + v.speed * 0.45 + v.speed * v.speed / 380);
       if (d < Infinity) ts = Math.min(ts, this.reach(v, d - 62, 0));
+      // nose to nose with another car, or stuck behind a wreck or an abandoned one: after a while, go round it
+      const o = this.blocker;
+      // (someone standing in the road gets the horn for a good while first)
+      const you = o === g.player;
+      const hopeless = o && d < 100 && v.speed < 10 && o !== g.player.inVehicle && (you || o.destroyed || !o.driver || Math.cos(o.angle - v.angle) < -0.4);
+      ai.jam = hopeless ? (ai.jam || 0) + dt : Math.max(0, (ai.jam || 0) - dt * 2);
+      if (ai.jam > (you ? 11 : 4) + (v.x % 3)) { ai.jam = 0; ai.squeeze = 3.5; }
       // held up by you standing or parked in the way: after a few seconds they lean on the horn
       const pp = g.player.pos;
       if (v.speed < 12 && d < 90 && Math.hypot(pp.x - v.x, pp.y - v.y) < 120) { ai.wait = (ai.wait || 0) + dt; if (ai.wait > 3) { ai.wait = -3 - Math.random() * 3; g.sound.honk(v.x, v.y); } } else ai.wait = Math.min(0, (ai.wait || 0) + dt);
@@ -203,7 +225,7 @@ const AI = {
     if (ai.slowT > 6) { ai.slowT = 0; ai.path = null; g.recoverVehicle(v); return; }
     if (ai.direct) {
       const lead = clamp(dist / 900, 0, 0.5);
-      this.drive(v, dt, g, tg.x + (tg.vx || 0) * lead, tg.y + (tg.vy || 0) * lead, ts, { noTurnSlow: dist < 260, gain: 2.8 });
+      this.drive(v, dt, g, tg.x + (tg.vx || 0) * lead, tg.y + (tg.vy || 0) * lead, ts, { noTurnSlow: dist < 260 && Math.hypot(tg.vx || 0, tg.vy || 0) > 150, gain: 2.8 });
       return;
     }
     ai.pathT = (ai.pathT || 0) - dt;
@@ -421,7 +443,13 @@ class PoliceDirector {
       rb.age += dt;
       const d = Math.hypot(rb.x - p.x, rb.y - p.y);
       if (d < 260 || rb.age > 16) {
-        for (const c of rb.cars) if (!c.destroyed && c.aiMode === 'roadblock') { c.aiMode = 'police'; c.handbrake = false; c.ai = { path: null, pi: 0, pathT: 0, direct: false, rayT: 0, side: 1 }; }
+        // they join the chase only while it is short of cars; otherwise they stay put and are cleared away later
+        let chasing = 0;
+        for (const v of g.vehicles) if (v.isPolice && !v.destroyed && v.aiMode !== 'roadblock' && v.specId !== 'mule') chasing++;
+        for (const c of rb.cars) if (!c.destroyed && c.aiMode === 'roadblock') {
+          if (chasing < this.targets()[0]) { chasing++; c.aiMode = 'police'; c.handbrake = false; c.ai = { path: null, pi: 0, pathT: 0, direct: false, rayT: 0, side: 1 }; }
+          else c.spent = true;
+        }
         this.roadblocks.splice(i, 1);
       }
     }
@@ -438,6 +466,7 @@ class PoliceDirector {
     for (let i = g.vehicles.length - 1; i >= 0; i--) {
       const v = g.vehicles[i];
       if (v.isPolice && !v.destroyed && v.aiMode !== 'roadblock' && Math.hypot(v.x - p.x, v.y - p.y) > 3200) g.vehicles.splice(i, 1);
+      else if (v.spent && v.driver !== 'player' && Math.hypot(v.x - p.x, v.y - p.y) > 900 && !g.isOnScreen(v.x, v.y, 120)) g.vehicles.splice(i, 1);
     }
   }
 
@@ -557,10 +586,39 @@ class PoliceDirector {
   }
 
   // Cruiser / SWAT pursuit controller
+  // a suspect on foot, or sitting in a stopped car: pull up short and get out, instead of circling them
+  pullUp(v, dt, g, ai, pl, wl) {
+    const car = g.player.inVehicle, d = Math.hypot(pl.x - v.x, pl.y - v.y);
+    const stopped = !car || car.speed < 70;
+    ai.again = Math.max(0, (ai.again || 0) - dt);
+    if (ai.crew) {
+      const gone = !stopped || d > 430, down = ai.crew.every((c) => c.dead);
+      if (!gone && !down) { AI.holdStill(v); return true; }
+      // the suspect is getting away: whoever is close enough jumps back in
+      for (const c of ai.crew) if (!c.dead && Math.hypot(c.x - v.x, c.y - v.y) < 220) { const i = g.footCops.indexOf(c); if (i >= 0) g.footCops.splice(i, 1); }
+      ai.crew = null; v.crewOut = false; ai.again = down ? 8 : 1.5;
+      return false;
+    }
+    if (!this.losActive || !stopped || d > 330 || g.player.dead || ai.again > 0) return false;
+    ai.clearT = (ai.clearT || 0) - dt;
+    if (ai.clearT <= 0) { ai.clearT = 0.25; ai.clear = !raycastSegment(v.x, v.y, pl.x, pl.y, g.world.spatial).hit; }
+    if (!ai.clear) return false;
+    if (v.speed > 35 || d > 190) { AI.drive(v, dt, g, pl.x, pl.y, AI.reach(v, d - 130, 0), { gain: 3, noReverse: true, noStuck: true }); return true; }
+    AI.holdStill(v);
+    let out = 0;
+    for (const c of g.footCops) if (!c.army && !c.dead) out++;
+    if (out >= 6) return true;                                  // enough officers on the street already
+    const sx = -Math.sin(v.angle), sy = Math.cos(v.angle);
+    ai.crew = [];
+    for (let i = 0; i < (wl >= 2 ? 2 : 1); i++) { const s = i ? -1 : 1, c = new FootCop(v.x + sx * 26 * s, v.y + sy * 26 * s, false); g.footCops.push(c); ai.crew.push(c); }
+    v.crewOut = true; g.sound.door(v.x, v.y);
+    return true;
+  }
   driveCop(v, dt, g) {
     const ai = v.ai;
     const pl = g.player.inVehicle || g.player;
     const wl = this.wantedLevel;
+    if (v.specId === 'enforcer' && this.pullUp(v, dt, g, ai, pl, wl)) return;
     let tx, ty;
     const speed = Math.hypot(pl.vx || 0, pl.vy || 0);
     if (this.losActive) { tx = pl.x + (pl.vx || 0) * 0.45; ty = pl.y + (pl.vy || 0) * 0.45; }
@@ -600,7 +658,7 @@ class PoliceDirector {
     if (ai.direct) {
       let tsD = ts;
       if (dist < 90 && speed < 60 && this.losActive) tsD = 120;
-      AI.drive(v, dt, g, tx, ty, tsD, { nitro: boost, gain: 3, noTurnSlow: dist < 160 });
+      AI.drive(v, dt, g, tx, ty, tsD, { nitro: boost, gain: 3, noTurnSlow: dist < 160 && speed > 150 });
     } else {
       ai.pathT -= dt;
       if (!ai.path || ai.pathT <= 0 || ai.pi >= ai.path.length) {

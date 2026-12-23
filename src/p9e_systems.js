@@ -83,7 +83,7 @@ class PadInput {
     const any = lx || ly || rx || ry || gp.buttons.some((b) => b && (b.pressed || b.value > 0.2));
     if (any && !this.used) { this.used = true; }
     if (!this.used) return;
-    if (any) Input.lastDevice = 'pad';
+    if (any) { Input.lastDevice = 'pad'; const t = window.GAME && window.GAME.touch; if (t) t.follow('keys'); }
     const edge = (i) => btn(i) && !this.prev['b' + i];
     // menus / title / death screen
     if (edge(9)) { if (g.state === 'attract') document.getElementById('btn-deploy').click(); else if (g.state === 'playing') { if (g.mapOpen) g.toggleMap(false); else g.toggleControls(); } }

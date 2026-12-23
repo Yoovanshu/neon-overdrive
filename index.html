@@ -219,7 +219,8 @@ html, body { overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap
 #touch-ui, body.touch-on { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); }
 #touch-ui { position: absolute; inset: 0; z-index: 6; pointer-events: none; touch-action: none; font-family: var(--mono); text-transform: uppercase; -webkit-user-select: none; user-select: none; }
 .tc-look { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
-.tc-movezone { position: absolute; left: 0; bottom: 0; width: 46%; height: 60%; pointer-events: auto; touch-action: none; }
+/* the joystick's catch area stays in the thumb's corner, so a two-finger pinch elsewhere reaches the camera */
+.tc-movezone { position: absolute; left: 0; bottom: 0; width: clamp(180px, 32%, 360px); height: clamp(170px, 46%, 340px); pointer-events: auto; touch-action: none; }
 .tc-stick { position: absolute; left: calc(var(--sl) + 30px * var(--u)); bottom: calc(var(--sb) + 34px * var(--u)); width: calc(150px * var(--u) * var(--k, 1)); height: calc(150px * var(--u) * var(--k, 1)); border-radius: 50%; border: 2px solid rgba(0,245,255,.45); background: radial-gradient(circle, rgba(0,245,255,.12), rgba(0,245,255,.02) 70%); box-shadow: inset 0 0 22px rgba(0,245,255,.14); opacity: .6; pointer-events: none; transition: opacity .15s; }
 .tc-stick.active { opacity: 1; transform: translate(-50%, -50%); border-color: var(--cyan); box-shadow: 0 0 22px rgba(0,245,255,.4), inset 0 0 22px rgba(0,245,255,.2); }
 .tc-knob { position: absolute; left: 50%; top: 50%; width: calc(66px * var(--u) * var(--k, 1)); height: calc(66px * var(--u) * var(--k, 1)); margin: calc(-33px * var(--u) * var(--k, 1)) 0 0 calc(-33px * var(--u) * var(--k, 1)); border-radius: 50%; background: rgba(0,245,255,.22); border: 2px solid var(--cyan); box-shadow: 0 0 16px rgba(0,245,255,.55); }
@@ -531,7 +532,7 @@ body.touch-on.tc-pedals.tc-portrait #st-obj { bottom: calc(var(--sb) + 156px * v
         <div><kbd>N</kbd><span>Time of day: night / day / auto</span></div>
         <div><kbd>CONTROLLER</kbd><span>LS move/steer · RT gas (fire on foot) · LT brake · RS aim · RB fire · A drift/dash · B nitro/sprint</span></div>
         <div><kbd>CONTROLLER</kbd><span>Y enter/exit · X frag · LB valet · D-pad: map, job log, weapons · Start menu · Back radio · R3 time</span></div>
-        <div><kbd>J</kbd><span>Toggle on-screen touch controls</span></div>
+        <div><kbd>J</kbd><span>Touch controls: automatic on phones and tablets; J overrides</span></div>
         <div><kbd>L</kbd><span>Career: rank, daily challenges, records, achievements</span></div>
         <div><kbd>C</kbd><span>Photo mode (orbit camera, filters, save a shot)</span></div>
         <div><kbd>`</kbd><span>Cheat codes (also in the pause menu)</span></div>
@@ -539,7 +540,7 @@ body.touch-on.tc-pedals.tc-portrait #st-obj { bottom: calc(var(--sb) + 156px * v
       </div>
       <div class="legend" id="touch-legend" hidden>
         <div><kbd>MOVE</kbd><span>Left joystick: move on foot</span></div>
-        <div><kbd>PEDALS</kbd><span>In a car: ◀ ▶ steer, ▲ gas, ▼ brake &amp; reverse. The PEDALS / STICK button swaps to driving with the joystick</span></div>
+        <div><kbd>MOVEMENT</kbd><span>ORIGINAL = joystick on foot, ◀ ▶ steer and ▲ gas / ▼ brake pedals in a car. Tap the button to use PEDALS or the JOYSTICK everywhere</span></div>
         <div><kbd>FIRE</kbd><span>Tap = auto-aim fire. Drag the pad to aim by hand (turret in a tank / APC)</span></div>
         <div><kbd>USE</kbd><span>Enter, carjack, exit, hack (hold) &mdash; glows when something is in reach</span></div>
         <div><kbd>DRIFT / DASH</kbd><span>Hold: handbrake drift (car) / tap: Cyber-Dash (foot)</span></div>
@@ -554,9 +555,9 @@ body.touch-on.tc-pedals.tc-portrait #st-obj { bottom: calc(var(--sb) + 156px * v
         <div><kbd>MUTE</kbd><span>Mute / unmute audio</span></div>
         <div><kbd>TIME</kbd><span>Cycle time of day: night, day, auto (full day/night cycle)</span></div>
         <div><kbd>MENU</kbd><span>This screen (pauses). Also: Unstuck, Fullscreen, touch toggle</span></div>
-        <div><kbd>DRAG</kbd><span>Swipe on empty screen to look around; pinch it to bring the camera closer or farther</span></div>
+        <div><kbd>DRAG</kbd><span>Swipe on empty screen to look around and tilt; pinch with two fingers to bring the camera closer or farther</span></div>
         <div><kbd>LAYOUT</kbd><span>MENU → EDIT TOUCH LAYOUT: drag any button anywhere, pinch or ± to resize (remembered)</span></div>
-        <div><kbd>J</kbd><span>Toggle touch controls (keyboard still works)</span></div>
+        <div><kbd>J</kbd><span>Override touch controls (AUTO follows the device you are using)</span></div>
         <div><kbd>GARAGE</kbd><span>Drive into a Chop-Shop and tap GARAGE: repair, tune-ups, underglow, valet ride</span></div>
         <div><kbd>RACE</kbd><span>Drive onto a checkered race start and tap RACE to take on 3 rivals</span></div>
         <div><kbd>CAREER</kbd><span>MENU → CAREER: rank, daily challenges, records, achievements. MENU → PHOTO MODE for screenshots</span></div>
@@ -1761,12 +1762,24 @@ class SoundEngine {
 
   /* ---------- graph ---------- */
   unlock() {
-    if (this.started) { if (this.ctx && this.ctx.state === 'suspended' && !this.paused) this.ctx.resume(); return; }
+    // iPad / iPhone: without this, Silent Mode mutes all game audio (music apps and videos still play, so it looks broken)
+    try { const s = navigator.audioSession; if (s && s.type !== 'playback') s.type = 'playback'; } catch (e) { /* older Safari */ }
+    if (this.started) { if (!this.paused) this.wake(); return; }
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       this.start(new AC());
+      this.wake();
     } catch (e) { this.ctx = null; this.started = false; }
+  }
+  // iOS also reports 'interrupted' (after a call, Siri or the lock screen), and needs a sound started inside the tap
+  wake() {
+    const c = this.ctx;
+    if (!c || !c.resume || c.state === 'running' || c.state === 'closed') return;
+    try {
+      const p = c.resume(); if (p && p.catch) p.catch(() => {});
+      const n = c.createBufferSource(); n.buffer = c.createBuffer(1, 1, c.sampleRate); n.connect(c.destination); n.start(0);
+    } catch (e) { /* try again on the next tap */ }
   }
   // opts.beds === false builds only the buses (used for offline rendering of one-shots)
   start(ctx, opts) {
@@ -2626,7 +2639,19 @@ class TimeOfDay {
 //   FIRE pad                -> tap = auto-aim fire, drag = manual aim (twin-stick). Drives Input.mouseDown / aimStick
 //   action buttons          -> inject the same key codes the keyboard uses (Space, Shift, E, G, Q, 1-5, R, T, P, Tab)
 //   empty screen drag       -> look around (same as right-mouse drag)
-const TOUCH_PREF_KEY = 'neon_touch_ui', TOUCH_LAYOUT_KEY = 'neon_touch_layout_v1', TOUCH_DRIVE_KEY = 'neon_touch_drive';
+const TOUCH_PREF_KEY = 'neon_touch_ui_v2', TOUCH_LAYOUT_KEY = 'neon_touch_layout_v1', TOUCH_MOVE_KEY = 'neon_touch_move';
+// how you move with touch: ORIGINAL = joystick on foot and pedals in a car; or one of the two everywhere
+const TOUCH_MOVES = ['original', 'pedals', 'stick'];
+const TOUCH_MOVE_NAMES = { original: 'ORIGINAL', pedals: 'PEDALS', stick: 'JOYSTICK' };
+// keys that mean "I'm playing on a keyboard"
+const TOUCH_GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE', 'KeyM', 'Tab', 'Escape']);
+// the best guess before the player has done anything: phones and tablets get touch, computers get keyboard + mouse
+function guessTouch() {
+  const n = window.navigator || {};
+  if (/Android|iPhone|iPad|iPod/i.test(n.userAgent || '')) return true;
+  if (/Mac/.test(n.platform || '')) return n.maxTouchPoints > 1;       // iPadOS calls itself a Mac, but has a touch screen
+  return !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);   // Windows tablets yes, touchscreen laptops no
+}
 const TOUCH_PEDALS = ['steerL', 'steerR', 'gas', 'brake'];
 const TOUCH_WEAPON_LABELS = ['BLADE', 'PULSE', 'SMG', 'EMP', 'FRAG'];
 
@@ -2648,15 +2673,17 @@ class TouchControls {
     this.g = g; this.enabled = false; this.held = {}; this.ptrs = {};
     this.mv = null; this.fp = null; this.lk = null; this.visible = false; this.u = 1; this.hudT = 0;
     this.pedals = false; this.editPedals = false; this.steerPtr = null;
-    this.drive = 'pedals';                         // how you drive on touch: 'pedals' or the joystick
-    try { if (localStorage.getItem(TOUCH_DRIVE_KEY) === 'stick') this.drive = 'stick'; } catch (e) { /* private mode */ }
+    this.drive = 'original';                       // see TOUCH_MOVES
+    this.pref = null; this.keyAt = -1e9;           // pref: '1' on, '0' off, null = follow the device
+    try {
+      const m = localStorage.getItem(TOUCH_MOVE_KEY); if (TOUCH_MOVES.includes(m)) this.drive = m;
+      const t = localStorage.getItem(TOUCH_PREF_KEY); if (t === '1' || t === '0') this.pref = t;
+    } catch (e) { /* private mode */ }
+    this.guess = guessTouch();
     this.keyLegend = document.querySelector('#title-overlay .legend');
     this.build();
     this.bind();
-    let pref = null;
-    try { pref = localStorage.getItem(TOUCH_PREF_KEY); } catch (e) { /* private mode */ }
-    const coarse = !!(window.matchMedia && (matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Mac|iPad/.test(navigator.platform || ''))));
-    this.setEnabled(pref === null ? coarse : pref === '1', false);
+    this.setEnabled(this.pref === null ? this.guess : this.pref === '1', false);
     this.layout();
   }
 
@@ -2743,13 +2770,13 @@ class TouchControls {
     chip('gig', 'GIG', 'TAXI', () => this.tap('KeyT'));
     chip('mute', 'MUTE', 'AUDIO', () => this.tap('KeyP'));
     chip('time', 'TIME', 'NIGHT', () => this.g.cycleTime());
-    chip('drive', this.drive === 'pedals' ? 'PEDALS' : 'STICK', 'DRIVING', () => this.toggleDrive());
+    chip('drive', TOUCH_MOVE_NAMES[this.drive], 'SWITCH', () => this.cycleMove());
 
     // small always-available switch (visible only while the touch UI is off)
     this.chip = document.createElement('button');
     this.chip.id = 'touch-toggle-chip'; this.chip.type = 'button'; this.chip.hidden = true;
     this.chip.textContent = 'TOUCH CONTROLS: OFF  [J]';
-    this.chip.addEventListener('click', () => this.toggle());
+    this.chip.addEventListener('click', () => this.choose('1'));
 
     const gameRoot = document.getElementById('game-root');
     gameRoot.insertBefore(root, document.getElementById('title-overlay'));
@@ -2758,6 +2785,14 @@ class TouchControls {
     // menu / title toggles
     this.toggleBtns = [document.getElementById('btn-touch-toggle'), document.getElementById('btn-touch-toggle2')].filter(Boolean);
     for (const b of this.toggleBtns) b.addEventListener('click', () => this.toggle());
+    this.moveBtns = [];
+    for (const tb of this.toggleBtns) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'tc-movebtn';
+      b.addEventListener('click', () => this.cycleMove());
+      tb.after(b); this.moveBtns.push(b);
+    }
+    this.moveLabels();
     const fs = document.getElementById('btn-fullscreen');
     if (fs) {
       const el = document.documentElement;
@@ -2804,12 +2839,18 @@ class TouchControls {
   }
   dropSteer() { if (!this.steerOn) return; this.btns[this.steerOn].classList.remove('on'); this.release(this.steerOn === 'steerL' ? 'ArrowLeft' : 'ArrowRight'); this.steerOn = null; }
   releaseSteer() { this.dropSteer(); this.steerPtr = null; }
-  toggleDrive() {
-    this.drive = this.drive === 'pedals' ? 'stick' : 'pedals';
-    try { localStorage.setItem(TOUCH_DRIVE_KEY, this.drive); } catch (e) { /* private mode */ }
-    this.btns.drive.firstChild.textContent = this.drive === 'pedals' ? 'PEDALS' : 'STICK';
-    if (this.g.toast) this.g.toast(this.drive === 'pedals' ? 'DRIVING WITH PEDALS: ◀ ▶ STEER · ▲ GAS · ▼ BRAKE / REVERSE' : 'DRIVING WITH THE JOYSTICK');
+  cycleMove() {
+    this.drive = TOUCH_MOVES[(TOUCH_MOVES.indexOf(this.drive) + 1) % TOUCH_MOVES.length];
+    try { localStorage.setItem(TOUCH_MOVE_KEY, this.drive); } catch (e) { /* private mode */ }
+    this.moveLabels();
+    if (this.g.toast) this.g.toast({ original: 'ORIGINAL: JOYSTICK ON FOOT · PEDALS IN A CAR', pedals: 'PEDALS EVERYWHERE: ◀ ▶ ▲ ▼', stick: 'JOYSTICK EVERYWHERE' }[this.drive]);
   }
+  moveLabels() {
+    const name = TOUCH_MOVE_NAMES[this.drive];
+    if (this.btns.drive) this.btns.drive.firstChild.textContent = name;
+    for (const b of this.moveBtns || []) { b.textContent = '[ MOVEMENT: ' + name + ' ]'; b.hidden = !this.enabled; }
+  }
+  wantsPedals(g) { return this.drive === 'pedals' || (this.drive === 'original' && !!(g.player && g.player.inVehicle)); }
   // swap between the joystick and the pedal set, letting go of whatever was held on the one being hidden
   setPedals(on) {
     if (on === this.pedals) return;
@@ -2871,8 +2912,8 @@ class TouchControls {
     lk.addEventListener('pointermove', (e) => {
       const a = this.lk, b = this.lk2, f = a && e.pointerId === a.id ? a : (b && e.pointerId === b.id ? b : null);
       if (!f) return;
-      const dx = e.clientX - f.x; f.x = e.clientX; f.y = e.clientY;
-      if (!b) { Input.dragX += dx * 1.25; return; }
+      const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
+      if (!b) { Input.dragX += dx * 1.25; Input.swipeY += dy * 0.8; return; }   // sideways turns the view, up / down tilts it
       const d = apart(); Input.zoomBy += Math.log(this.pinchD / d); this.pinchD = d;       // fingers apart = closer
     });
     const lend = (e) => {
@@ -2884,7 +2925,19 @@ class TouchControls {
     // any physical mouse movement hands aiming back to the mouse
     window.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') Input.lastDevice = 'mouse'; });
     window.addEventListener('pointerdown', (e) => { Input.lastDevice = e.pointerType === 'mouse' ? 'mouse' : 'touch'; });
-    window.addEventListener('keydown', (e) => { if (e.code === 'KeyJ' && !e.repeat) this.toggle(); });
+    window.addEventListener('keydown', (e) => { if (e.code === 'KeyJ' && !e.repeat && !/INPUT|TEXTAREA/.test((e.target && e.target.tagName) || '')) this.flip(); });
+    // AUTO mode: follow the input actually in use (touchscreen laptop, iPad with a keyboard or trackpad)
+    window.addEventListener('pointerdown', (e) => {
+      const hit = (sel) => !!(e.target && e.target.closest && e.target.closest(sel));
+      if (hit('#btn-touch-toggle, #btn-touch-toggle2, #touch-toggle-chip, #btn-touch-layout, .tc-movebtn')) return;   // those choose for themselves
+      if (e.pointerType === 'mouse' && hit('button, input, select, a')) return;     // only a click into the game itself counts
+      this.follow(e.pointerType === 'mouse' ? 'keys' : 'touch');
+    }, true);
+    window.addEventListener('keydown', (e) => {
+      if (!e.isTrusted || e.metaKey || e.ctrlKey || e.altKey || !TOUCH_GAME_KEYS.has(e.code)) return;
+      if (/INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || '')) return;      // typing a cheat on the on-screen keyboard
+      this.keyAt = performance.now(); this.follow('keys');
+    }, true);
     window.addEventListener('blur', () => this.releaseAll());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.releaseAll(); });
     window.addEventListener('resize', () => this.layout());
@@ -2927,17 +2980,38 @@ class TouchControls {
   endLook() { this.lk2 = null; if (!this.lk) return; this.lk = null; Input.rmb = false; }
 
   /* ---------- enable / disable ---------- */
-  toggle() { if (!this.editing) this.setEnabled(!this.enabled, true); }
+  flip() { if (!this.editing) this.choose(this.enabled ? '0' : '1'); }     // J key: always a visible change
+  // menu button: AUTO -> the other one -> the detected one (held) -> AUTO
+  toggle() {
+    if (this.editing) return;
+    const other = this.guess ? '0' : '1';
+    this.choose(this.pref === null ? (this.enabled ? '0' : '1') : (this.pref === other ? (this.guess ? '1' : '0') : null));
+  }
+  choose(pref) {
+    this.pref = pref;
+    try { if (pref === null) localStorage.removeItem(TOUCH_PREF_KEY); else localStorage.setItem(TOUCH_PREF_KEY, pref); } catch (e) { /* private mode */ }
+    this.setEnabled(pref === null ? this.guess : pref === '1', true);
+  }
+  follow(kind) {
+    if (this.pref !== null || this.editing) return;
+    const touch = kind === 'touch';
+    if (touch === this.enabled) return;
+    // someone on a keyboard who swipes the screen to look around keeps their keyboard layout
+    if (touch && performance.now() - this.keyAt < 2500) return;
+    this.setEnabled(touch, false);
+    if (this.g.state === 'playing' && this.g.toast) this.g.toast(touch ? 'TOUCH CONTROLS ON' : 'KEYBOARD / CONTROLLER IN USE — TOUCH CONTROLS HIDDEN');
+  }
   setEnabled(on, save) {
     this.enabled = !!on; Input.touchOn = this.enabled;
     document.body.classList.toggle('touch-on', this.enabled);
     if (!this.enabled) { this.releaseAll(); this.root.hidden = true; this.visible = false; }
-    if (save) { try { localStorage.setItem(TOUCH_PREF_KEY, this.enabled ? '1' : '0'); } catch (e) { /* private mode */ } }
-    for (const b of this.toggleBtns) b.textContent = '[ TOUCH CONTROLS: ' + (this.enabled ? 'ON' : 'OFF') + ' ]';
+    const state = (this.pref === null ? 'AUTO · ' : '') + (this.enabled ? 'ON' : 'OFF');
+    for (const b of this.toggleBtns) b.textContent = '[ TOUCH CONTROLS: ' + state + ' ]';
     this.chip.textContent = 'TOUCH CONTROLS: ' + (this.enabled ? 'ON' : 'OFF') + '  [J]';
+    this.moveLabels();
     this.refreshLegends();
     { const lb = document.getElementById('btn-touch-layout'); if (lb) lb.hidden = !this.enabled; }
-    if (save && this.g && this.g.toast) this.g.toast(this.enabled ? 'TOUCH CONTROLS ON — KEYBOARD STILL WORKS' : 'TOUCH CONTROLS OFF');
+    if (save && this.g && this.g.toast) this.g.toast((this.enabled ? 'TOUCH CONTROLS ON — KEYBOARD STILL WORKS' : 'TOUCH CONTROLS OFF') + (this.pref === null ? ' (AUTOMATIC)' : ''));
   }
   refreshLegends() {
     const cl = document.getElementById('controls-legend');
@@ -2964,7 +3038,7 @@ class TouchControls {
   update(g, dt) {
     const show = this.enabled && (this.editing || (g.state === 'playing' && !g.mapOpen && !g.controlsOpen && !g.panel));
     if (show !== this.visible) { this.visible = show; this.root.hidden = !show; if (!show) this.releaseAll(); else this.layoutDirty = true; }
-    this.setPedals(this.editing ? this.editPedals : (this.drive === 'pedals' && !!(g.player && g.player.inVehicle)));
+    this.setPedals(this.editing ? this.editPedals : this.wantsPedals(g));
     document.body.classList.toggle('tc-pedals', show && this.pedals);
     if (show && this.layoutDirty) { this.layoutDirty = false; this.applyLayout(); }
     // quick-switch pill: only when the touch UI is off and we're in the world
@@ -2987,6 +3061,8 @@ class TouchControls {
       lab('drift', v ? 'DRIFT' : 'DASH', v ? 'HANDBRAKE' : 'EVADE');
       lab('nitro', v ? 'NITRO' : 'SPRINT', 'HOLD');
       lab('frag', 'FRAG', String(p.ammo[4] | 0));
+      lab('gas', '▲', v ? 'GAS' : 'FORWARD');
+      lab('brake', '▼', v ? 'BRAKE / REV' : 'BACK');
       lab('valet', 'VALET', v ? '—' : 'CALL CAR');
       { const tb = this.btns.time.lastChild; if (tb.textContent !== g.tod.label) tb.textContent = g.tod.label; }
       this.btns.use.classList.toggle('hot', !!(g.prompt || (g.shop && g.shop.use)));
@@ -3143,7 +3219,7 @@ class TouchControls {
   }
   beginEdit() {
     this.releaseAll(); this.editing = true; this.root.classList.add('editing');
-    this.editPedals = !!(this.drive === 'pedals' && this.g.player && this.g.player.inVehicle);     // edit the set you're using
+    this.editPedals = this.wantsPedals(this.g);     // edit the set you're using
     this.setPedals(this.editPedals); this.labelSet();
     this.edit.hidden = false; this.editBar.hidden = false; this.root.hidden = false; this.visible = true;
     this.applyLayout(); this.select(null); this.afterEdit(true);
@@ -3671,6 +3747,7 @@ class FootCop {
     const dx = tx - this.x, dy = ty - this.y, d = Math.hypot(dx, dy);
     this.angle = Math.atan2(dy, dx);
     if (this.army && d > 1500) return;
+    if (!this.army && g.police.wantedLevel === 0) { this.vx = this.vy = 0; this.shots = 0; this.arrestT = 0; return; }   // nothing to chase any more
     const ray = raycastSegment(this.x, this.y, tx, ty, g.world.spatial);
     const los = !ray.hit;
     const w = this.army ? 5 : g.police.wantedLevel;
@@ -3714,9 +3791,11 @@ class FootCop {
       }
     }
     // arrest (police only)
-    if (!this.army && !p.inVehicle && !p.dead && d < 34 && p.dashT <= 0 && w >= 1) {
+    // on foot, or sitting still in an ordinary car (they pull you out of it)
+    const car = p.inVehicle, reach = car ? car.speed < 30 && !car.spec.turret && d < 52 : d < 34 && p.dashT <= 0;
+    if (!this.army && !p.dead && reach && w >= 1) {
       this.arrestT += dt;
-      if (this.arrestT > 1.8) g.playerBusted();
+      if (this.arrestT > (car ? 3 : 1.8)) g.playerBusted();
     } else this.arrestT = Math.max(0, this.arrestT - dt * 2);
   }
 }
@@ -3962,7 +4041,7 @@ class Player {
   }
 
   enterVehicle(v, g) {
-    if (v.driver === 'ai' && !v.isPersonal) {
+    if (v.driver === 'ai' && !v.isPersonal && !v.crewOut) {
       const right = { x: -Math.sin(v.angle), y: Math.cos(v.angle) };
       const ex = v.x - right.x * 30, ey = v.y - right.y * 30;
       if (v.isPolice) {
@@ -4174,16 +4253,19 @@ const AI = {
     }
     if (v.speed < 22 && ts > 110 && v.disabled <= 0 && !opts.noStuck) {
       ai.stuck = (ai.stuck || 0) + dt;
-      if (ai.stuck > 1.4) { ai.stuck = 0; ai.rev = 0.95; ai.revSteer = Math.random() < 0.5 ? 1 : -1; ai.stuckCount = (ai.stuckCount || 0) + 1; }
+      if (ai.stuck > 1.4) { ai.stuck = 0; ai.rev = v.spec.bike ? 0.35 : 0.95; ai.revSteer = Math.random() < 0.5 ? 1 : -1; ai.stuckCount = (ai.stuckCount || 0) + 1; }
     } else ai.stuck = Math.max(0, (ai.stuck || 0) - dt);
     const desired = Math.atan2(ty - v.y, tx - v.x);
     const diff = angleDiff(v.angle, desired);
     const sp = v.speed;
-    if (Math.abs(diff) > 2.1 && sp < 180 && !opts.noReverse && Math.hypot(tx - v.x, ty - v.y) < 260) {
+    // target just behind: back up, but never for long (and two-wheelers turn round forwards)
+    if (Math.abs(diff) > 2.1 && sp < 180 && !opts.noReverse && !v.spec.bike && (ai.backT || 0) < 1.2 && Math.hypot(tx - v.x, ty - v.y) < 260) {
+      ai.backT = (ai.backT || 0) + dt;
       v.wantReverse = true; v.throttle = 0; v.brake = 1; v.handbrake = false;
       v.steer = clamp(-angleDiff(v.angle + Math.PI, desired) * 2.4, -1, 1);
       return;
     }
+    ai.backT = Math.max(0, (ai.backT || 0) - dt * 0.5);
     v.steer += (clamp(diff * (opts.gain || 2.6), -1, 1) - v.steer) * Math.min(1, dt * 10);
     let target = ts;
     if (!opts.noTurnSlow) target *= 1 - 0.55 * Math.min(1, Math.abs(diff) / 1.3);
@@ -4198,16 +4280,17 @@ const AI = {
   obstacleAhead(v, g, range) {
     const fx = Math.cos(v.angle), fy = Math.sin(v.angle);
     let best = Infinity;
-    const test = (ox, oy, half) => {
+    this.blocker = null;
+    const test = (ox, oy, half, o) => {
       const dx = ox - v.x, dy = oy - v.y;
       if (dx > range || dx < -range || dy > range || dy < -range) return;
       const fwdD = dx * fx + dy * fy;
       if (fwdD < 4 || fwdD > range) return;
       const lat = Math.abs(-dx * fy + dy * fx);
-      if (lat < v.spec.length * 0.5 + half + 10) best = Math.min(best, fwdD - v.spec.width * 0.5);
+      if (lat < v.spec.length * 0.5 + half + 10 && fwdD - v.spec.width * 0.5 < best) { best = fwdD - v.spec.width * 0.5; this.blocker = o || null; }
     };
-    for (const o of g.vehicles) { if (o !== v && o.airTimer <= 0) test(o.x, o.y, o.spec.length * 0.5); }
-    if (!g.player.inVehicle) test(g.player.x, g.player.y, 11);
+    for (const o of g.vehicles) { if (o !== v && o.airTimer <= 0) test(o.x, o.y, o.spec.length * 0.5, o); }
+    if (!g.player.inVehicle) test(g.player.x, g.player.y, 11, g.player);
     for (const p of g.peds) if (!p.dead) test(p.x, p.y, 6);
     return best;
   },
@@ -4252,6 +4335,13 @@ const AI = {
     const A = nodes[ai.from], B = nodes[ai.to];
     const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1;
     const ux = dx / len, uy = dy / len, rx = -uy, ry = ux;
+    const facing = Math.cos(v.angle) * ux + Math.sin(v.angle) * uy;
+    if (facing > 0.5) ai.uturn = false;                                // (a dead end turns round on purpose)
+    else if (facing < -0.5 && !ai.uturn && depth < 2 && v.speed < 160) {
+      // knocked round to face the oncoming way: drive on in that direction instead of reversing down the road
+      const f = ai.from; ai.from = ai.to; ai.to = f; ai.pre = undefined;
+      return this.lane(v, dt, g, depth + 1);
+    }
     const t = (v.x - A.x) * ux + (v.y - A.y) * uy;
     const hw = A.type === 'hwy' && B.type === 'hwy';
     const lane = ai.lane !== undefined ? ai.lane : (hw ? 45 : LANE_OFFSET);
@@ -4260,11 +4350,14 @@ const AI = {
     if (len - t < 95 && depth < 2) {
       const nxt = ai.pre !== undefined ? ai.pre : this.nextNode(v, g, B, ai.from, v.aiMode);
       ai.pre = undefined;
+      ai.uturn = nxt === ai.from;
       ai.from = ai.to; ai.to = nxt;
       return this.lane(v, dt, g, depth + 1);
     }
     const tt = Math.min(Math.max(t, 0) + (ai.look || 130), len);
-    const tx = A.x + ux * tt + rx * lane, ty = A.y + uy * tt + ry * lane;
+    ai.squeeze = Math.max(0, (ai.squeeze || 0) - dt);
+    const side = ai.squeeze > 0 ? lane + 46 : lane;                  // edging round something that won't move
+    const tx = A.x + ux * tt + rx * side, ty = A.y + uy * tt + ry * side;
     let ts = ai.cruise * (v.panic > 0 ? 1.5 : 1);
     const remain = len - t;
     if (ai.pre !== undefined && remain < 450) {
@@ -4277,9 +4370,17 @@ const AI = {
       // (the stop point is short of where the driver moves on to the next road, so a red really holds them)
       if (!g.world.trafficAxisGreen(vertical, g.time) && (remain > 190 || v.speed < this.reach(v, remain - 100, 0) * 1.25)) ts = Math.min(ts, this.reach(v, remain - 124, 0));
     }
-    if (!ai.noAvoid) {
+    if (ai.squeeze > 0) ts = Math.min(ts, 90);
+    else if (!ai.noAvoid) {
       const d = this.obstacleAhead(v, g, 80 + v.speed * 0.45 + v.speed * v.speed / 380);
       if (d < Infinity) ts = Math.min(ts, this.reach(v, d - 62, 0));
+      // nose to nose with another car, or stuck behind a wreck or an abandoned one: after a while, go round it
+      const o = this.blocker;
+      // (someone standing in the road gets the horn for a good while first)
+      const you = o === g.player;
+      const hopeless = o && d < 100 && v.speed < 10 && o !== g.player.inVehicle && (you || o.destroyed || !o.driver || Math.cos(o.angle - v.angle) < -0.4);
+      ai.jam = hopeless ? (ai.jam || 0) + dt : Math.max(0, (ai.jam || 0) - dt * 2);
+      if (ai.jam > (you ? 11 : 4) + (v.x % 3)) { ai.jam = 0; ai.squeeze = 3.5; }
       // held up by you standing or parked in the way: after a few seconds they lean on the horn
       const pp = g.player.pos;
       if (v.speed < 12 && d < 90 && Math.hypot(pp.x - v.x, pp.y - v.y) < 120) { ai.wait = (ai.wait || 0) + dt; if (ai.wait > 3) { ai.wait = -3 - Math.random() * 3; g.sound.honk(v.x, v.y); } } else ai.wait = Math.min(0, (ai.wait || 0) + dt);
@@ -4362,7 +4463,7 @@ const AI = {
     if (ai.slowT > 6) { ai.slowT = 0; ai.path = null; g.recoverVehicle(v); return; }
     if (ai.direct) {
       const lead = clamp(dist / 900, 0, 0.5);
-      this.drive(v, dt, g, tg.x + (tg.vx || 0) * lead, tg.y + (tg.vy || 0) * lead, ts, { noTurnSlow: dist < 260, gain: 2.8 });
+      this.drive(v, dt, g, tg.x + (tg.vx || 0) * lead, tg.y + (tg.vy || 0) * lead, ts, { noTurnSlow: dist < 260 && Math.hypot(tg.vx || 0, tg.vy || 0) > 150, gain: 2.8 });
       return;
     }
     ai.pathT = (ai.pathT || 0) - dt;
@@ -4580,7 +4681,13 @@ class PoliceDirector {
       rb.age += dt;
       const d = Math.hypot(rb.x - p.x, rb.y - p.y);
       if (d < 260 || rb.age > 16) {
-        for (const c of rb.cars) if (!c.destroyed && c.aiMode === 'roadblock') { c.aiMode = 'police'; c.handbrake = false; c.ai = { path: null, pi: 0, pathT: 0, direct: false, rayT: 0, side: 1 }; }
+        // they join the chase only while it is short of cars; otherwise they stay put and are cleared away later
+        let chasing = 0;
+        for (const v of g.vehicles) if (v.isPolice && !v.destroyed && v.aiMode !== 'roadblock' && v.specId !== 'mule') chasing++;
+        for (const c of rb.cars) if (!c.destroyed && c.aiMode === 'roadblock') {
+          if (chasing < this.targets()[0]) { chasing++; c.aiMode = 'police'; c.handbrake = false; c.ai = { path: null, pi: 0, pathT: 0, direct: false, rayT: 0, side: 1 }; }
+          else c.spent = true;
+        }
         this.roadblocks.splice(i, 1);
       }
     }
@@ -4597,6 +4704,7 @@ class PoliceDirector {
     for (let i = g.vehicles.length - 1; i >= 0; i--) {
       const v = g.vehicles[i];
       if (v.isPolice && !v.destroyed && v.aiMode !== 'roadblock' && Math.hypot(v.x - p.x, v.y - p.y) > 3200) g.vehicles.splice(i, 1);
+      else if (v.spent && v.driver !== 'player' && Math.hypot(v.x - p.x, v.y - p.y) > 900 && !g.isOnScreen(v.x, v.y, 120)) g.vehicles.splice(i, 1);
     }
   }
 
@@ -4716,10 +4824,39 @@ class PoliceDirector {
   }
 
   // Cruiser / SWAT pursuit controller
+  // a suspect on foot, or sitting in a stopped car: pull up short and get out, instead of circling them
+  pullUp(v, dt, g, ai, pl, wl) {
+    const car = g.player.inVehicle, d = Math.hypot(pl.x - v.x, pl.y - v.y);
+    const stopped = !car || car.speed < 70;
+    ai.again = Math.max(0, (ai.again || 0) - dt);
+    if (ai.crew) {
+      const gone = !stopped || d > 430, down = ai.crew.every((c) => c.dead);
+      if (!gone && !down) { AI.holdStill(v); return true; }
+      // the suspect is getting away: whoever is close enough jumps back in
+      for (const c of ai.crew) if (!c.dead && Math.hypot(c.x - v.x, c.y - v.y) < 220) { const i = g.footCops.indexOf(c); if (i >= 0) g.footCops.splice(i, 1); }
+      ai.crew = null; v.crewOut = false; ai.again = down ? 8 : 1.5;
+      return false;
+    }
+    if (!this.losActive || !stopped || d > 330 || g.player.dead || ai.again > 0) return false;
+    ai.clearT = (ai.clearT || 0) - dt;
+    if (ai.clearT <= 0) { ai.clearT = 0.25; ai.clear = !raycastSegment(v.x, v.y, pl.x, pl.y, g.world.spatial).hit; }
+    if (!ai.clear) return false;
+    if (v.speed > 35 || d > 190) { AI.drive(v, dt, g, pl.x, pl.y, AI.reach(v, d - 130, 0), { gain: 3, noReverse: true, noStuck: true }); return true; }
+    AI.holdStill(v);
+    let out = 0;
+    for (const c of g.footCops) if (!c.army && !c.dead) out++;
+    if (out >= 6) return true;                                  // enough officers on the street already
+    const sx = -Math.sin(v.angle), sy = Math.cos(v.angle);
+    ai.crew = [];
+    for (let i = 0; i < (wl >= 2 ? 2 : 1); i++) { const s = i ? -1 : 1, c = new FootCop(v.x + sx * 26 * s, v.y + sy * 26 * s, false); g.footCops.push(c); ai.crew.push(c); }
+    v.crewOut = true; g.sound.door(v.x, v.y);
+    return true;
+  }
   driveCop(v, dt, g) {
     const ai = v.ai;
     const pl = g.player.inVehicle || g.player;
     const wl = this.wantedLevel;
+    if (v.specId === 'enforcer' && this.pullUp(v, dt, g, ai, pl, wl)) return;
     let tx, ty;
     const speed = Math.hypot(pl.vx || 0, pl.vy || 0);
     if (this.losActive) { tx = pl.x + (pl.vx || 0) * 0.45; ty = pl.y + (pl.vy || 0) * 0.45; }
@@ -4759,7 +4896,7 @@ class PoliceDirector {
     if (ai.direct) {
       let tsD = ts;
       if (dist < 90 && speed < 60 && this.losActive) tsD = 120;
-      AI.drive(v, dt, g, tx, ty, tsD, { nitro: boost, gain: 3, noTurnSlow: dist < 160 });
+      AI.drive(v, dt, g, tx, ty, tsD, { nitro: boost, gain: 3, noTurnSlow: dist < 160 && speed > 150 });
     } else {
       ai.pathT -= dt;
       if (!ai.path || ai.pathT <= 0 || ai.pi >= ai.path.length) {
@@ -8636,7 +8773,7 @@ class PadInput {
     const any = lx || ly || rx || ry || gp.buttons.some((b) => b && (b.pressed || b.value > 0.2));
     if (any && !this.used) { this.used = true; }
     if (!this.used) return;
-    if (any) Input.lastDevice = 'pad';
+    if (any) { Input.lastDevice = 'pad'; const t = window.GAME && window.GAME.touch; if (t) t.follow('keys'); }
     const edge = (i) => btn(i) && !this.prev['b' + i];
     // menus / title / death screen
     if (edge(9)) { if (g.state === 'attract') document.getElementById('btn-deploy').click(); else if (g.state === 'playing') { if (g.mapOpen) g.toggleMap(false); else g.toggleControls(); } }
@@ -11314,7 +11451,8 @@ class Game {
     // switched to another app or tab: pause (drops to idle redraws + suspends audio) instead of running flat out
     window.addEventListener('blur', () => { if (this.state === 'playing' && !this.frozen && !this.street.photo.on) this.toggleControls(true); });
     const unlock = () => this.sound.unlock();
-    window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock);
+    // a finger landing is not a "user gesture" to Safari or Chrome, lifting it is
+    window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') unlock(); }); window.addEventListener('pointerup', unlock); window.addEventListener('keydown', unlock);
     document.getElementById('btn-deploy').addEventListener('click', () => this.startFromTitle());
     document.getElementById('btn-respawn').addEventListener('click', () => this.respawn());
     this.touch.refreshLegends();
@@ -11647,7 +11785,7 @@ class Game {
     if (this.player.inVehicle === v) { this.player.x = v.x; this.player.y = v.y; }
   }
   recoverVehicle(v, pt) {
-    if (this.isOnScreen(v.x, v.y, 60) && !pt) { if (v.ai) v.ai.rev = 1.4; return; }
+    if (this.isOnScreen(v.x, v.y, 60) && !pt) { if (v.ai) v.ai.rev = v.spec.bike ? 0.35 : 1.4; return; }
     const c = pt || this.world.getNearestCurbPoint(v.x, v.y);
     this.particles.ring(v.x, v.y, '#00f5ff', 12, 0.4);
     v.x = c.x; v.y = c.y; v.vx = v.vy = 0;

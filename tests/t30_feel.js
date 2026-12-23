@@ -12,7 +12,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS', na
   const errs = []; p.on('pageerror', e => errs.push('PAGEERROR ' + e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 200)); });
   const ev = (f, a) => p.evaluate(f, a);
   await p.goto(URL); await p.waitForFunction(() => window.GAME, null, { timeout: 60000 });
-  await ev(() => { localStorage.clear(); localStorage.setItem('neon_touch_ui', '0'); });
+  await ev(() => { localStorage.clear(); localStorage.setItem('neon_touch_ui_v2', '0'); });
   await p.reload(); await p.waitForFunction(() => window.GAME, null, { timeout: 60000 });
   await ev(() => { GAME.startFromTitle(); const g = GAME; g.renderer.render = () => {}; g.police.update = () => {}; g.traffic.update = () => {}; g.player.hurt = () => {}; g.missions.beaconCool = 1e9; g.vehicles = g.vehicles.filter(v => v.isPersonal); g.peds = []; g.animals = []; });
 

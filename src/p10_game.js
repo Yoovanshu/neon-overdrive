@@ -299,7 +299,8 @@ class Game {
     // switched to another app or tab: pause (drops to idle redraws + suspends audio) instead of running flat out
     window.addEventListener('blur', () => { if (this.state === 'playing' && !this.frozen && !this.street.photo.on) this.toggleControls(true); });
     const unlock = () => this.sound.unlock();
-    window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock);
+    // a finger landing is not a "user gesture" to Safari or Chrome, lifting it is
+    window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') unlock(); }); window.addEventListener('pointerup', unlock); window.addEventListener('keydown', unlock);
     document.getElementById('btn-deploy').addEventListener('click', () => this.startFromTitle());
     document.getElementById('btn-respawn').addEventListener('click', () => this.respawn());
     this.touch.refreshLegends();
@@ -632,7 +633,7 @@ class Game {
     if (this.player.inVehicle === v) { this.player.x = v.x; this.player.y = v.y; }
   }
   recoverVehicle(v, pt) {
-    if (this.isOnScreen(v.x, v.y, 60) && !pt) { if (v.ai) v.ai.rev = 1.4; return; }
+    if (this.isOnScreen(v.x, v.y, 60) && !pt) { if (v.ai) v.ai.rev = v.spec.bike ? 0.35 : 1.4; return; }
     const c = pt || this.world.getNearestCurbPoint(v.x, v.y);
     this.particles.ring(v.x, v.y, '#00f5ff', 12, 0.4);
     v.x = c.x; v.y = c.y; v.vx = v.vy = 0;

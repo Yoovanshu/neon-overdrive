@@ -11,7 +11,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS', na
   const ev = (f, a) => p.evaluate(f, a);
   await p.addInitScript(() => { window.requestAnimationFrame = () => 0; });
   await p.goto(URL); await p.waitForFunction(() => window.GAME, null, { timeout: 90000 });
-  await ev(() => { localStorage.clear(); localStorage.setItem('neon_touch_ui', '0'); });
+  await ev(() => { localStorage.clear(); localStorage.setItem('neon_touch_ui_v2', '0'); });
   await p.reload(); await p.waitForFunction(() => window.GAME, null, { timeout: 90000 });
   await ev(() => GAME.startFromTitle());
   let r;

@@ -514,6 +514,7 @@ class FootCop {
     const dx = tx - this.x, dy = ty - this.y, d = Math.hypot(dx, dy);
     this.angle = Math.atan2(dy, dx);
     if (this.army && d > 1500) return;
+    if (!this.army && g.police.wantedLevel === 0) { this.vx = this.vy = 0; this.shots = 0; this.arrestT = 0; return; }   // nothing to chase any more
     const ray = raycastSegment(this.x, this.y, tx, ty, g.world.spatial);
     const los = !ray.hit;
     const w = this.army ? 5 : g.police.wantedLevel;
@@ -557,9 +558,11 @@ class FootCop {
       }
     }
     // arrest (police only)
-    if (!this.army && !p.inVehicle && !p.dead && d < 34 && p.dashT <= 0 && w >= 1) {
+    // on foot, or sitting still in an ordinary car (they pull you out of it)
+    const car = p.inVehicle, reach = car ? car.speed < 30 && !car.spec.turret && d < 52 : d < 34 && p.dashT <= 0;
+    if (!this.army && !p.dead && reach && w >= 1) {
       this.arrestT += dt;
-      if (this.arrestT > 1.8) g.playerBusted();
+      if (this.arrestT > (car ? 3 : 1.8)) g.playerBusted();
     } else this.arrestT = Math.max(0, this.arrestT - dt * 2);
   }
 }

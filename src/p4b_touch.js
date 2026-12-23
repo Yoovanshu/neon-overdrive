@@ -4,7 +4,19 @@
 //   FIRE pad                -> tap = auto-aim fire, drag = manual aim (twin-stick). Drives Input.mouseDown / aimStick
 //   action buttons          -> inject the same key codes the keyboard uses (Space, Shift, E, G, Q, 1-5, R, T, P, Tab)
 //   empty screen drag       -> look around (same as right-mouse drag)
-const TOUCH_PREF_KEY = 'neon_touch_ui', TOUCH_LAYOUT_KEY = 'neon_touch_layout_v1', TOUCH_DRIVE_KEY = 'neon_touch_drive';
+const TOUCH_PREF_KEY = 'neon_touch_ui_v2', TOUCH_LAYOUT_KEY = 'neon_touch_layout_v1', TOUCH_MOVE_KEY = 'neon_touch_move';
+// how you move with touch: ORIGINAL = joystick on foot and pedals in a car; or one of the two everywhere
+const TOUCH_MOVES = ['original', 'pedals', 'stick'];
+const TOUCH_MOVE_NAMES = { original: 'ORIGINAL', pedals: 'PEDALS', stick: 'JOYSTICK' };
+// keys that mean "I'm playing on a keyboard"
+const TOUCH_GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE', 'KeyM', 'Tab', 'Escape']);
+// the best guess before the player has done anything: phones and tablets get touch, computers get keyboard + mouse
+function guessTouch() {
+  const n = window.navigator || {};
+  if (/Android|iPhone|iPad|iPod/i.test(n.userAgent || '')) return true;
+  if (/Mac/.test(n.platform || '')) return n.maxTouchPoints > 1;       // iPadOS calls itself a Mac, but has a touch screen
+  return !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);   // Windows tablets yes, touchscreen laptops no
+}
 const TOUCH_PEDALS = ['steerL', 'steerR', 'gas', 'brake'];
 const TOUCH_WEAPON_LABELS = ['BLADE', 'PULSE', 'SMG', 'EMP', 'FRAG'];
 
@@ -26,15 +38,17 @@ class TouchControls {
     this.g = g; this.enabled = false; this.held = {}; this.ptrs = {};
     this.mv = null; this.fp = null; this.lk = null; this.visible = false; this.u = 1; this.hudT = 0;
     this.pedals = false; this.editPedals = false; this.steerPtr = null;
-    this.drive = 'pedals';                         // how you drive on touch: 'pedals' or the joystick
-    try { if (localStorage.getItem(TOUCH_DRIVE_KEY) === 'stick') this.drive = 'stick'; } catch (e) { /* private mode */ }
+    this.drive = 'original';                       // see TOUCH_MOVES
+    this.pref = null; this.keyAt = -1e9;           // pref: '1' on, '0' off, null = follow the device
+    try {
+      const m = localStorage.getItem(TOUCH_MOVE_KEY); if (TOUCH_MOVES.includes(m)) this.drive = m;
+      const t = localStorage.getItem(TOUCH_PREF_KEY); if (t === '1' || t === '0') this.pref = t;
+    } catch (e) { /* private mode */ }
+    this.guess = guessTouch();
     this.keyLegend = document.querySelector('#title-overlay .legend');
     this.build();
     this.bind();
-    let pref = null;
-    try { pref = localStorage.getItem(TOUCH_PREF_KEY); } catch (e) { /* private mode */ }
-    const coarse = !!(window.matchMedia && (matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 1 && /Mac|iPad/.test(navigator.platform || ''))));
-    this.setEnabled(pref === null ? coarse : pref === '1', false);
+    this.setEnabled(this.pref === null ? this.guess : this.pref === '1', false);
     this.layout();
   }
 
@@ -121,13 +135,13 @@ class TouchControls {
     chip('gig', 'GIG', 'TAXI', () => this.tap('KeyT'));
     chip('mute', 'MUTE', 'AUDIO', () => this.tap('KeyP'));
     chip('time', 'TIME', 'NIGHT', () => this.g.cycleTime());
-    chip('drive', this.drive === 'pedals' ? 'PEDALS' : 'STICK', 'DRIVING', () => this.toggleDrive());
+    chip('drive', TOUCH_MOVE_NAMES[this.drive], 'SWITCH', () => this.cycleMove());
 
     // small always-available switch (visible only while the touch UI is off)
     this.chip = document.createElement('button');
     this.chip.id = 'touch-toggle-chip'; this.chip.type = 'button'; this.chip.hidden = true;
     this.chip.textContent = 'TOUCH CONTROLS: OFF  [J]';
-    this.chip.addEventListener('click', () => this.toggle());
+    this.chip.addEventListener('click', () => this.choose('1'));
 
     const gameRoot = document.getElementById('game-root');
     gameRoot.insertBefore(root, document.getElementById('title-overlay'));
@@ -136,6 +150,14 @@ class TouchControls {
     // menu / title toggles
     this.toggleBtns = [document.getElementById('btn-touch-toggle'), document.getElementById('btn-touch-toggle2')].filter(Boolean);
     for (const b of this.toggleBtns) b.addEventListener('click', () => this.toggle());
+    this.moveBtns = [];
+    for (const tb of this.toggleBtns) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'tc-movebtn';
+      b.addEventListener('click', () => this.cycleMove());
+      tb.after(b); this.moveBtns.push(b);
+    }
+    this.moveLabels();
     const fs = document.getElementById('btn-fullscreen');
     if (fs) {
       const el = document.documentElement;
@@ -182,12 +204,18 @@ class TouchControls {
   }
   dropSteer() { if (!this.steerOn) return; this.btns[this.steerOn].classList.remove('on'); this.release(this.steerOn === 'steerL' ? 'ArrowLeft' : 'ArrowRight'); this.steerOn = null; }
   releaseSteer() { this.dropSteer(); this.steerPtr = null; }
-  toggleDrive() {
-    this.drive = this.drive === 'pedals' ? 'stick' : 'pedals';
-    try { localStorage.setItem(TOUCH_DRIVE_KEY, this.drive); } catch (e) { /* private mode */ }
-    this.btns.drive.firstChild.textContent = this.drive === 'pedals' ? 'PEDALS' : 'STICK';
-    if (this.g.toast) this.g.toast(this.drive === 'pedals' ? 'DRIVING WITH PEDALS: ◀ ▶ STEER · ▲ GAS · ▼ BRAKE / REVERSE' : 'DRIVING WITH THE JOYSTICK');
+  cycleMove() {
+    this.drive = TOUCH_MOVES[(TOUCH_MOVES.indexOf(this.drive) + 1) % TOUCH_MOVES.length];
+    try { localStorage.setItem(TOUCH_MOVE_KEY, this.drive); } catch (e) { /* private mode */ }
+    this.moveLabels();
+    if (this.g.toast) this.g.toast({ original: 'ORIGINAL: JOYSTICK ON FOOT · PEDALS IN A CAR', pedals: 'PEDALS EVERYWHERE: ◀ ▶ ▲ ▼', stick: 'JOYSTICK EVERYWHERE' }[this.drive]);
   }
+  moveLabels() {
+    const name = TOUCH_MOVE_NAMES[this.drive];
+    if (this.btns.drive) this.btns.drive.firstChild.textContent = name;
+    for (const b of this.moveBtns || []) { b.textContent = '[ MOVEMENT: ' + name + ' ]'; b.hidden = !this.enabled; }
+  }
+  wantsPedals(g) { return this.drive === 'pedals' || (this.drive === 'original' && !!(g.player && g.player.inVehicle)); }
   // swap between the joystick and the pedal set, letting go of whatever was held on the one being hidden
   setPedals(on) {
     if (on === this.pedals) return;
@@ -249,8 +277,8 @@ class TouchControls {
     lk.addEventListener('pointermove', (e) => {
       const a = this.lk, b = this.lk2, f = a && e.pointerId === a.id ? a : (b && e.pointerId === b.id ? b : null);
       if (!f) return;
-      const dx = e.clientX - f.x; f.x = e.clientX; f.y = e.clientY;
-      if (!b) { Input.dragX += dx * 1.25; return; }
+      const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
+      if (!b) { Input.dragX += dx * 1.25; Input.swipeY += dy * 0.8; return; }   // sideways turns the view, up / down tilts it
       const d = apart(); Input.zoomBy += Math.log(this.pinchD / d); this.pinchD = d;       // fingers apart = closer
     });
     const lend = (e) => {
@@ -262,7 +290,19 @@ class TouchControls {
     // any physical mouse movement hands aiming back to the mouse
     window.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') Input.lastDevice = 'mouse'; });
     window.addEventListener('pointerdown', (e) => { Input.lastDevice = e.pointerType === 'mouse' ? 'mouse' : 'touch'; });
-    window.addEventListener('keydown', (e) => { if (e.code === 'KeyJ' && !e.repeat) this.toggle(); });
+    window.addEventListener('keydown', (e) => { if (e.code === 'KeyJ' && !e.repeat && !/INPUT|TEXTAREA/.test((e.target && e.target.tagName) || '')) this.flip(); });
+    // AUTO mode: follow the input actually in use (touchscreen laptop, iPad with a keyboard or trackpad)
+    window.addEventListener('pointerdown', (e) => {
+      const hit = (sel) => !!(e.target && e.target.closest && e.target.closest(sel));
+      if (hit('#btn-touch-toggle, #btn-touch-toggle2, #touch-toggle-chip, #btn-touch-layout, .tc-movebtn')) return;   // those choose for themselves
+      if (e.pointerType === 'mouse' && hit('button, input, select, a')) return;     // only a click into the game itself counts
+      this.follow(e.pointerType === 'mouse' ? 'keys' : 'touch');
+    }, true);
+    window.addEventListener('keydown', (e) => {
+      if (!e.isTrusted || e.metaKey || e.ctrlKey || e.altKey || !TOUCH_GAME_KEYS.has(e.code)) return;
+      if (/INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || '')) return;      // typing a cheat on the on-screen keyboard
+      this.keyAt = performance.now(); this.follow('keys');
+    }, true);
     window.addEventListener('blur', () => this.releaseAll());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.releaseAll(); });
     window.addEventListener('resize', () => this.layout());
@@ -305,17 +345,38 @@ class TouchControls {
   endLook() { this.lk2 = null; if (!this.lk) return; this.lk = null; Input.rmb = false; }
 
   /* ---------- enable / disable ---------- */
-  toggle() { if (!this.editing) this.setEnabled(!this.enabled, true); }
+  flip() { if (!this.editing) this.choose(this.enabled ? '0' : '1'); }     // J key: always a visible change
+  // menu button: AUTO -> the other one -> the detected one (held) -> AUTO
+  toggle() {
+    if (this.editing) return;
+    const other = this.guess ? '0' : '1';
+    this.choose(this.pref === null ? (this.enabled ? '0' : '1') : (this.pref === other ? (this.guess ? '1' : '0') : null));
+  }
+  choose(pref) {
+    this.pref = pref;
+    try { if (pref === null) localStorage.removeItem(TOUCH_PREF_KEY); else localStorage.setItem(TOUCH_PREF_KEY, pref); } catch (e) { /* private mode */ }
+    this.setEnabled(pref === null ? this.guess : pref === '1', true);
+  }
+  follow(kind) {
+    if (this.pref !== null || this.editing) return;
+    const touch = kind === 'touch';
+    if (touch === this.enabled) return;
+    // someone on a keyboard who swipes the screen to look around keeps their keyboard layout
+    if (touch && performance.now() - this.keyAt < 2500) return;
+    this.setEnabled(touch, false);
+    if (this.g.state === 'playing' && this.g.toast) this.g.toast(touch ? 'TOUCH CONTROLS ON' : 'KEYBOARD / CONTROLLER IN USE — TOUCH CONTROLS HIDDEN');
+  }
   setEnabled(on, save) {
     this.enabled = !!on; Input.touchOn = this.enabled;
     document.body.classList.toggle('touch-on', this.enabled);
     if (!this.enabled) { this.releaseAll(); this.root.hidden = true; this.visible = false; }
-    if (save) { try { localStorage.setItem(TOUCH_PREF_KEY, this.enabled ? '1' : '0'); } catch (e) { /* private mode */ } }
-    for (const b of this.toggleBtns) b.textContent = '[ TOUCH CONTROLS: ' + (this.enabled ? 'ON' : 'OFF') + ' ]';
+    const state = (this.pref === null ? 'AUTO · ' : '') + (this.enabled ? 'ON' : 'OFF');
+    for (const b of this.toggleBtns) b.textContent = '[ TOUCH CONTROLS: ' + state + ' ]';
     this.chip.textContent = 'TOUCH CONTROLS: ' + (this.enabled ? 'ON' : 'OFF') + '  [J]';
+    this.moveLabels();
     this.refreshLegends();
     { const lb = document.getElementById('btn-touch-layout'); if (lb) lb.hidden = !this.enabled; }
-    if (save && this.g && this.g.toast) this.g.toast(this.enabled ? 'TOUCH CONTROLS ON — KEYBOARD STILL WORKS' : 'TOUCH CONTROLS OFF');
+    if (save && this.g && this.g.toast) this.g.toast((this.enabled ? 'TOUCH CONTROLS ON — KEYBOARD STILL WORKS' : 'TOUCH CONTROLS OFF') + (this.pref === null ? ' (AUTOMATIC)' : ''));
   }
   refreshLegends() {
     const cl = document.getElementById('controls-legend');
@@ -342,7 +403,7 @@ class TouchControls {
   update(g, dt) {
     const show = this.enabled && (this.editing || (g.state === 'playing' && !g.mapOpen && !g.controlsOpen && !g.panel));
     if (show !== this.visible) { this.visible = show; this.root.hidden = !show; if (!show) this.releaseAll(); else this.layoutDirty = true; }
-    this.setPedals(this.editing ? this.editPedals : (this.drive === 'pedals' && !!(g.player && g.player.inVehicle)));
+    this.setPedals(this.editing ? this.editPedals : this.wantsPedals(g));
     document.body.classList.toggle('tc-pedals', show && this.pedals);
     if (show && this.layoutDirty) { this.layoutDirty = false; this.applyLayout(); }
     // quick-switch pill: only when the touch UI is off and we're in the world
@@ -365,6 +426,8 @@ class TouchControls {
       lab('drift', v ? 'DRIFT' : 'DASH', v ? 'HANDBRAKE' : 'EVADE');
       lab('nitro', v ? 'NITRO' : 'SPRINT', 'HOLD');
       lab('frag', 'FRAG', String(p.ammo[4] | 0));
+      lab('gas', '▲', v ? 'GAS' : 'FORWARD');
+      lab('brake', '▼', v ? 'BRAKE / REV' : 'BACK');
       lab('valet', 'VALET', v ? '—' : 'CALL CAR');
       { const tb = this.btns.time.lastChild; if (tb.textContent !== g.tod.label) tb.textContent = g.tod.label; }
       this.btns.use.classList.toggle('hot', !!(g.prompt || (g.shop && g.shop.use)));
@@ -521,7 +584,7 @@ class TouchControls {
   }
   beginEdit() {
     this.releaseAll(); this.editing = true; this.root.classList.add('editing');
-    this.editPedals = !!(this.drive === 'pedals' && this.g.player && this.g.player.inVehicle);     // edit the set you're using
+    this.editPedals = this.wantsPedals(this.g);     // edit the set you're using
     this.setPedals(this.editPedals); this.labelSet();
     this.edit.hidden = false; this.editBar.hidden = false; this.root.hidden = false; this.visible = true;
     this.applyLayout(); this.select(null); this.afterEdit(true);

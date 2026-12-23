@@ -196,7 +196,7 @@ class Player {
   }
 
   enterVehicle(v, g) {
-    if (v.driver === 'ai' && !v.isPersonal) {
+    if (v.driver === 'ai' && !v.isPersonal && !v.crewOut) {
       const right = { x: -Math.sin(v.angle), y: Math.cos(v.angle) };
       const ex = v.x - right.x * 30, ey = v.y - right.y * 30;
       if (v.isPolice) {

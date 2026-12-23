@@ -219,7 +219,8 @@ html, body { overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap
 #touch-ui, body.touch-on { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); }
 #touch-ui { position: absolute; inset: 0; z-index: 6; pointer-events: none; touch-action: none; font-family: var(--mono); text-transform: uppercase; -webkit-user-select: none; user-select: none; }
 .tc-look { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
-.tc-movezone { position: absolute; left: 0; bottom: 0; width: 46%; height: 60%; pointer-events: auto; touch-action: none; }
+/* the joystick's catch area stays in the thumb's corner, so a two-finger pinch elsewhere reaches the camera */
+.tc-movezone { position: absolute; left: 0; bottom: 0; width: clamp(180px, 32%, 360px); height: clamp(170px, 46%, 340px); pointer-events: auto; touch-action: none; }
 .tc-stick { position: absolute; left: calc(var(--sl) + 30px * var(--u)); bottom: calc(var(--sb) + 34px * var(--u)); width: calc(150px * var(--u) * var(--k, 1)); height: calc(150px * var(--u) * var(--k, 1)); border-radius: 50%; border: 2px solid rgba(0,245,255,.45); background: radial-gradient(circle, rgba(0,245,255,.12), rgba(0,245,255,.02) 70%); box-shadow: inset 0 0 22px rgba(0,245,255,.14); opacity: .6; pointer-events: none; transition: opacity .15s; }
 .tc-stick.active { opacity: 1; transform: translate(-50%, -50%); border-color: var(--cyan); box-shadow: 0 0 22px rgba(0,245,255,.4), inset 0 0 22px rgba(0,245,255,.2); }
 .tc-knob { position: absolute; left: 50%; top: 50%; width: calc(66px * var(--u) * var(--k, 1)); height: calc(66px * var(--u) * var(--k, 1)); margin: calc(-33px * var(--u) * var(--k, 1)) 0 0 calc(-33px * var(--u) * var(--k, 1)); border-radius: 50%; background: rgba(0,245,255,.22); border: 2px solid var(--cyan); box-shadow: 0 0 16px rgba(0,245,255,.55); }
@@ -531,7 +532,7 @@ body.touch-on.tc-pedals.tc-portrait #st-obj { bottom: calc(var(--sb) + 156px * v
         <div><kbd>N</kbd><span>Time of day: night / day / auto</span></div>
         <div><kbd>CONTROLLER</kbd><span>LS move/steer · RT gas (fire on foot) · LT brake · RS aim · RB fire · A drift/dash · B nitro/sprint</span></div>
         <div><kbd>CONTROLLER</kbd><span>Y enter/exit · X frag · LB valet · D-pad: map, job log, weapons · Start menu · Back radio · R3 time</span></div>
-        <div><kbd>J</kbd><span>Toggle on-screen touch controls</span></div>
+        <div><kbd>J</kbd><span>Touch controls: automatic on phones and tablets; J overrides</span></div>
         <div><kbd>L</kbd><span>Career: rank, daily challenges, records, achievements</span></div>
         <div><kbd>C</kbd><span>Photo mode (orbit camera, filters, save a shot)</span></div>
         <div><kbd>`</kbd><span>Cheat codes (also in the pause menu)</span></div>
@@ -539,7 +540,7 @@ body.touch-on.tc-pedals.tc-portrait #st-obj { bottom: calc(var(--sb) + 156px * v
       </div>
       <div class="legend" id="touch-legend" hidden>
         <div><kbd>MOVE</kbd><span>Left joystick: move on foot</span></div>
-        <div><kbd>PEDALS</kbd><span>In a car: ◀ ▶ steer, ▲ gas, ▼ brake &amp; reverse. The PEDALS / STICK button swaps to driving with the joystick</span></div>
+        <div><kbd>MOVEMENT</kbd><span>ORIGINAL = joystick on foot, ◀ ▶ steer and ▲ gas / ▼ brake pedals in a car. Tap the button to use PEDALS or the JOYSTICK everywhere</span></div>
         <div><kbd>FIRE</kbd><span>Tap = auto-aim fire. Drag the pad to aim by hand (turret in a tank / APC)</span></div>
         <div><kbd>USE</kbd><span>Enter, carjack, exit, hack (hold) &mdash; glows when something is in reach</span></div>
         <div><kbd>DRIFT / DASH</kbd><span>Hold: handbrake drift (car) / tap: Cyber-Dash (foot)</span></div>
@@ -554,9 +555,9 @@ body.touch-on.tc-pedals.tc-portrait #st-obj { bottom: calc(var(--sb) + 156px * v
         <div><kbd>MUTE</kbd><span>Mute / unmute audio</span></div>
         <div><kbd>TIME</kbd><span>Cycle time of day: night, day, auto (full day/night cycle)</span></div>
         <div><kbd>MENU</kbd><span>This screen (pauses). Also: Unstuck, Fullscreen, touch toggle</span></div>
-        <div><kbd>DRAG</kbd><span>Swipe on empty screen to look around; pinch it to bring the camera closer or farther</span></div>
+        <div><kbd>DRAG</kbd><span>Swipe on empty screen to look around and tilt; pinch with two fingers to bring the camera closer or farther</span></div>
         <div><kbd>LAYOUT</kbd><span>MENU → EDIT TOUCH LAYOUT: drag any button anywhere, pinch or ± to resize (remembered)</span></div>
-        <div><kbd>J</kbd><span>Toggle touch controls (keyboard still works)</span></div>
+        <div><kbd>J</kbd><span>Override touch controls (AUTO follows the device you are using)</span></div>
         <div><kbd>GARAGE</kbd><span>Drive into a Chop-Shop and tap GARAGE: repair, tune-ups, underglow, valet ride</span></div>
         <div><kbd>RACE</kbd><span>Drive onto a checkered race start and tap RACE to take on 3 rivals</span></div>
         <div><kbd>CAREER</kbd><span>MENU → CAREER: rank, daily challenges, records, achievements. MENU → PHOTO MODE for screenshots</span></div>

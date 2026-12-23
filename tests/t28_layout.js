@@ -36,7 +36,7 @@ const near = (a, b, t) => Math.abs(a - b) <= t;
   };
 
   await p.goto(URL); await boot();
-  await ev(() => { localStorage.removeItem('neon_touch_layout_v1'); localStorage.setItem('neon_touch_ui', '1'); localStorage.removeItem('neon_save_v1'); });
+  await ev(() => { localStorage.removeItem('neon_touch_layout_v1'); localStorage.setItem('neon_touch_ui_v2', '1'); localStorage.removeItem('neon_save_v1'); });
   await p.reload(); await boot(); await play();
 
   console.log('== entry from the pause menu');

@@ -20,8 +20,9 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS', na
   const sim = (n) => p.evaluate((n) => { GAME.timeScale = 0; for (let i = 0; i < n; i++) { GAME.step(1 / 60); Input.endFrame(); } }, n);
   const ev = (f, a) => p.evaluate(f, a);
 
-  await p.addInitScript(() => { try { localStorage.setItem('neon_touch_drive', 'stick'); } catch (e) { /* ok */ } });   // this suite covers the joystick set
   await p.goto(URL); await p.waitForFunction(() => window.GAME, null, { timeout: 60000 });
+  await ev(() => localStorage.setItem('neon_touch_move', 'stick'));   // this suite covers the joystick set
+  await p.waitForTimeout(1500); await p.reload(); await p.waitForFunction(() => window.GAME, null, { timeout: 60000 });
   await p.waitForTimeout(500);
 
   console.log('== toggle, persistence, auto-detect');
@@ -31,11 +32,12 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS', na
   await tapSel('#btn-touch-toggle');
   ok('title toggle turns it OFF', await ev(() => !GAME.touch.enabled && !document.body.classList.contains('touch-on') && document.getElementById('btn-touch-toggle').textContent.includes('OFF')));
   ok('keyboard legend back when OFF', await ev(() => document.getElementById('touch-legend').hidden && !document.querySelector('#title-overlay .legend').hidden));
-  ok('preference saved', await ev(() => localStorage.getItem('neon_touch_ui')) === '0');
+  ok('preference saved', await ev(() => localStorage.getItem('neon_touch_ui_v2')) === '0');
+  await p.waitForTimeout(1500);     // a file:// page reloaded at once can lose its storage in headless Chromium
   await p.reload(); await p.waitForFunction(() => window.GAME, null, { timeout: 60000 }); await p.waitForTimeout(400);
-  ok('OFF preference survives a reload (even on a touch device)', await ev(() => !GAME.touch.enabled));
+  ok('OFF preference survives a reload (even on a touch device)', await ev(() => !GAME.touch.enabled), await ev(() => ({ pref: GAME.touch.pref, stored: localStorage.getItem('neon_touch_ui_v2'), moveStored: localStorage.getItem('neon_touch_move') })));
   await p.keyboard.press('KeyJ');
-  ok('J key turns it ON', await ev(() => GAME.touch.enabled && localStorage.getItem('neon_touch_ui') === '1'));
+  ok('J key turns it ON', await ev(() => GAME.touch.enabled && localStorage.getItem('neon_touch_ui_v2') === '1'));
   await tapSel('#btn-deploy'); await p.waitForTimeout(800);
   ok('game started, touch UI visible', await ev(() => GAME.state === 'playing' && !document.getElementById('touch-ui').hidden));
   // make the world quiet + deterministic and rendering cheap
@@ -239,7 +241,8 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS', na
   ok('UNSTUCK button works from the menu (and resumes)', await ev(() => window.__un) === 1 && await ev(() => !GAME.controlsOpen));
   await ev(() => GAME.touch.update(GAME, 0.016));
   await tapSel('#tc-menu'); await sim(1);
-  await tapSel('#btn-touch-toggle2'); await sim(1);
+  await tapSel('#btn-touch-toggle2'); await sim(1);        // forced ON -> AUTO
+  await tapSel('#btn-touch-toggle2'); await sim(1);        // AUTO -> OFF
   ok('menu toggle turns touch OFF and swaps to the keyboard legend', await ev(() => !GAME.touch.enabled && document.getElementById('controls-legend').textContent.includes('Handbrake drift (car)')));
   await tapSel('#btn-touch-toggle2');
   ok('…and back ON', await ev(() => GAME.touch.enabled));
@@ -257,10 +260,10 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  PASS', na
   await ev(() => { const g = GAME, pl = g.player, m = g.missions; if (pl.inVehicle) pl.exitVehicle(g); g.vehicles = []; g.bullets = []; m.beaconCool = 0; m.done = new Set(JOBS.slice(0, JOBS.findIndex((j) => j.id === 23)).map((j) => j.id)); m.advanceTrack(); pl.x = 3200; pl.y = 4000; });
   await sim(4);
   ok('mission 23 put the player in the tank', await ev(() => GAME.missions.active && GAME.missions.active.key === 'tankcmd' && GAME.player.inVehicle && GAME.player.inVehicle.specId === 'tank'));
-  await ev(() => { GAME.touch.update(GAME, 0.016); GAME.missions.army = []; });
+  await ev(() => { const g = GAME; g.touch.update(g, 0.016); g.missions.army = []; window.__shells = 0; const fb = g.fireBullet.bind(g); g.fireBullet = (o) => { if (o.kind === 'grenade') window.__shells++; return fb(o); }; });
   const f2 = await center('#tc-fire');
   await down(6, f2.x, f2.y); await move(6, f2.x + 70, f2.y); await sim(100);
-  r = await ev(() => { const tk = GAME.player.inVehicle; return { shells: GAME.bullets.filter(b => b.kind === 'grenade').length, tw: tk.turretWorld, aim: GAME.player.aim, dT: Math.abs(Math.atan2(Math.sin(tk.turretWorld - GAME.player.aim), Math.cos(tk.turretWorld - GAME.player.aim))) }; });
+  r = await ev(() => { const tk = GAME.player.inVehicle; return { shells: window.__shells, tw: tk.turretWorld, aim: GAME.player.aim, dT: Math.abs(Math.atan2(Math.sin(tk.turretWorld - GAME.player.aim), Math.cos(tk.turretWorld - GAME.player.aim))) }; });
   ok('turret swings to the drag direction and the cannon fires', r.dT < 0.25 && r.shells >= 1, { shells: r.shells, dT: +r.dT.toFixed(2) });
   await up(6);
   ok('mission text shows touch wording', await ev(() => /FIRE pad|FIRE/.test(document.getElementById('hud-mission-obj').textContent) && !/LMB/.test(document.getElementById('hud-mission-obj').textContent)), await ev(() => document.getElementById('hud-mission-obj').textContent));

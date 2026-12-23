@@ -74,15 +74,26 @@ let pass = 0, fail = 0; const ok = (n, c, x) => { c ? pass++ : fail++; console.l
   ok('getting out with a foot on the gas does not leave the key stuck', await p.evaluate(() => !Input.keys.has('ArrowUp')) && (await shown(p)).stick);
   await t.up(1);
 
-  console.log('== switching to the joystick');
+  console.log('== the three movement modes');
+  await enter(); await sim(5);
+  const chipName = () => p.evaluate(() => document.querySelector('#tc-drive b').textContent);
+  ok('starts on ORIGINAL', await chipName() === 'ORIGINAL', await chipName());
+  await t.tap('#tc-drive'); await sim(5);
+  ok('next is PEDALS', await chipName() === 'PEDALS' && (await shown(p)).gas, await shown(p));
+  await p.evaluate(() => GAME.player.exitVehicle(GAME)); await sim(5); await p.waitForTimeout(120);
+  ok('PEDALS shows the four buttons on foot too', await shown(p).then((s) => s.gas && s.brake && !s.stick), await shown(p));
+  ok('and labels them for walking', await p.evaluate(() => document.querySelector('#tc-gas small').textContent === 'FORWARD' && document.querySelector('#tc-brake small').textContent === 'BACK'));
+  const pos = () => p.evaluate(() => ({ x: GAME.player.x, y: GAME.player.y }));
+  const w0 = await pos(); await t.down(1, await t.center('#tc-gas')); await sim(60); await t.up(1); await p.waitForTimeout(120); await sim(30); const w1 = await pos();
+  ok('the forward pedal walks', Math.hypot(w1.x - w0.x, w1.y - w0.y) > 60, { w0, w1 });
   await enter(); await sim(5);
   await t.tap('#tc-drive'); await sim(5);
-  ok('PEDALS button switches to STICK', await shown(p).then((s) => s.stick && !s.gas), await shown(p));
+  ok('then JOYSTICK', await chipName() === 'JOYSTICK' && await shown(p).then((s) => s.stick && !s.gas), await shown(p));
   await p.reload(); await p.waitForFunction(() => window.GAME, null, { timeout: 90000 });
   await t.tap('#btn-deploy'); await sim(5); await enter(); await sim(5);
-  ok('the choice is remembered after a reload', await shown(p).then((s) => s.stick && !s.gas) && await p.evaluate(() => document.querySelector('#tc-drive b').textContent === 'STICK'));
+  ok('the choice is remembered after a reload', await chipName() === 'JOYSTICK' && await shown(p).then((s) => s.stick && !s.gas));
   await t.tap('#tc-drive'); await sim(5);
-  ok('and switches back', (await shown(p)).gas);
+  ok('and back to ORIGINAL, pedals in the car', await chipName() === 'ORIGINAL' && (await shown(p)).gas);
 
   console.log('== layout editor keeps a separate set for pedals');
   await p.evaluate(() => GAME.startLayoutEdit()); await sim(2);

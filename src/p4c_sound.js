@@ -225,12 +225,24 @@ class SoundEngine {
 
   /* ---------- graph ---------- */
   unlock() {
-    if (this.started) { if (this.ctx && this.ctx.state === 'suspended' && !this.paused) this.ctx.resume(); return; }
+    // iPad / iPhone: without this, Silent Mode mutes all game audio (music apps and videos still play, so it looks broken)
+    try { const s = navigator.audioSession; if (s && s.type !== 'playback') s.type = 'playback'; } catch (e) { /* older Safari */ }
+    if (this.started) { if (!this.paused) this.wake(); return; }
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       this.start(new AC());
+      this.wake();
     } catch (e) { this.ctx = null; this.started = false; }
+  }
+  // iOS also reports 'interrupted' (after a call, Siri or the lock screen), and needs a sound started inside the tap
+  wake() {
+    const c = this.ctx;
+    if (!c || !c.resume || c.state === 'running' || c.state === 'closed') return;
+    try {
+      const p = c.resume(); if (p && p.catch) p.catch(() => {});
+      const n = c.createBufferSource(); n.buffer = c.createBuffer(1, 1, c.sampleRate); n.connect(c.destination); n.start(0);
+    } catch (e) { /* try again on the next tap */ }
   }
   // opts.beds === false builds only the buses (used for offline rendering of one-shots)
   start(ctx, opts) {
